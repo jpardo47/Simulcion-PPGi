@@ -13,6 +13,7 @@ class ControlPanel(tk.Frame):
     # ------------------------------------------------------------------
     def _build(self):
         self.configure(bg="#1e1e2e", padx=8, pady=8)
+        self.columnconfigure(1, weight=1)
         row = 0
 
         # --- Mode toggle ---
@@ -49,10 +50,9 @@ class ControlPanel(tk.Frame):
         )
         self._fdm_combo.grid(row=row, column=1, sticky="ew", pady=2)
         self._fdm_combo.bind("<<ComboboxSelected>>", self._on_fdm_change)
+        self._fdm_combo.config(state="disabled")
+        self._p["fdm_resolution"] = (50, 50)
         row += 1
-
-        # Create tooltip
-        self._fdm_tip = "Solo relevante en modo Full Physics"
 
         # --- Checkboxes ---
         chk_items = [
@@ -76,6 +76,8 @@ class ControlPanel(tk.Frame):
         tk.Label(self, text="Reconstrucción", bg="#1e1e2e", fg="#aaa",
                  font=("Consolas", 8)).grid(row=row, column=0, sticky="w")
         self._recon_var = tk.StringVar(value="Tikhonov")
+        self._p["recon_method"] = "Tikhonov"
+        self._recon_var.trace_add("write", lambda *_: self._p.update({"recon_method": self._recon_var.get()}))
         ttk.Combobox(self, textvariable=self._recon_var,
                      values=["Tikhonov", "ADMM", "TV"],
                      state="readonly", width=10
@@ -85,6 +87,8 @@ class ControlPanel(tk.Frame):
         tk.Label(self, text="Mapa activo", bg="#1e1e2e", fg="#aaa",
                  font=("Consolas", 8)).grid(row=row, column=0, sticky="w")
         self._map_var = tk.StringVar(value="SpO2")
+        self._p["active_map"] = "SpO2"
+        self._map_var.trace_add("write", lambda *_: self._p.update({"active_map": self._map_var.get()}))
         ttk.Combobox(self, textvariable=self._map_var,
                      values=["SpO2", "Perfusion", "Δμa"],
                      state="readonly", width=10
@@ -124,7 +128,7 @@ class ControlPanel(tk.Frame):
         self._vars[key] = var
         self._p[key] = default
 
-        def on_slide(v, k=key, vl=val_label, va=var):
+        def on_slide(v, k=key, vl=val_label):
             fv = round(float(v), 4)
             vl.config(text=f"{fv:.3g}")
             self._p[k] = fv
@@ -153,7 +157,7 @@ class ControlPanel(tk.Frame):
     def _on_fdm_change(self, _event=None):
         mapping = {"Baja (30×30)": (30, 30), "Media (50×50)": (50, 50),
                    "Alta (80×80)": (80, 80)}
-        self._p["fdm_resolution"] = mapping[self._fdm_var.get()]
+        self._p["fdm_resolution"] = mapping.get(self._fdm_var.get(), (50, 50))
         if "rebuild_geometry" in self._cb:
             self._cb["rebuild_geometry"]()
 
