@@ -3,12 +3,14 @@ from utils.constants import TISSUE_OPTICAL_PROPS, FINGER, PULSE, TISSUE_LABELS
 
 
 class FingerTissueModel:
+    _DOMAIN_OVERSHOOT = 1.125  # finger occupies ~89% of domain; edge voxels become air
+
     def __init__(self, nx=50, ny=50, wavelength_idx=0):
         self.nx = nx
         self.ny = ny
         self.wl = wavelength_idx
         self._current_r_art = PULSE["r_dc_mm"]
-        self.h = FINGER["total_diameter_mm"] * 1.125 / nx
+        self.h = FINGER["total_diameter_mm"] * self._DOMAIN_OVERSHOOT / nx
 
     def get_pulse_waveform(self, t_array):
         hr  = PULSE["heart_rate_bpm"]
@@ -31,7 +33,6 @@ class FingerTissueModel:
         props    = TISSUE_OPTICAL_PROPS
         R        = FINGER["total_diameter_mm"] / 2.0      # 8.0 mm
         # Domain is slightly larger than the finger so edge voxels become air
-        domain_mm = FINGER["total_diameter_mm"] * 1.125   # 18.0 mm for 16 mm finger
         h        = self.h                                  # mm/voxel
         cx, cy   = (nx - 1) / 2.0, (ny - 1) / 2.0
 
@@ -40,7 +41,7 @@ class FingerTissueModel:
         r_derm = r_skin - props["epidermis"]["thickness"]   # 7.86
         r_hypo = r_derm  - props["dermis"]["thickness"]     # 5.46
         r_bone = FINGER["bone_diameter_mm"] / 2.0           # 2.50
-        r_musc = (r_hypo + r_bone) / 2.0                    # midpoint ~3.98
+        r_musc = r_hypo - props["muscle"]["thickness"]       # 5.46 - 2.50 = 2.96 mm
 
         # Vessel geometry
         art_ox  = FINGER["artery_offset_mm"]                # 3.0 mm lateral
@@ -63,7 +64,7 @@ class FingerTissueModel:
 
         mu_a  = np.zeros((nx, ny))
         mu_sp = np.zeros((nx, ny))
-        n_map = np.zeros((nx, ny))
+        n_map = np.ones((nx, ny))   # air refractive index = 1.0
         lbl   = np.zeros((nx, ny), dtype=np.int32)
 
         def _set(mask, key):
