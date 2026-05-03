@@ -4,11 +4,12 @@ from utils.signal_processing import bandpass_filter, detect_heartbeat_peaks
 _FS = 250
 
 def _make_ppg(hr_bpm=75, n_sec=5, fs=_FS):
+    rng = np.random.default_rng(42)
     t  = np.arange(n_sec * fs) / fs
     T  = 60.0 / hr_bpm
     A  = (np.exp(-50 * (t % T - 0.2*T)**2) +
           0.15 * np.exp(-200 * (t % T - 0.5*T)**2))
-    return t, 500.0 + 10.0 * A + np.random.randn(len(t)) * 0.5
+    return t, 500.0 + 10.0 * A + rng.standard_normal(len(t)) * 0.5
 
 def test_bandpass_attenuates_dc():
     t, sig = _make_ppg()

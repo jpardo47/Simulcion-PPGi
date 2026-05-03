@@ -13,8 +13,9 @@ class MCUSerialBridge:
         self.data_queue = queue.Queue(maxsize=2000)
         self._thread   = None
         self._running  = False
-        self._total    = 0    # sample counter
+        self._total    = 0    # sample counter (GIL-safe for display-only reads)
         self._port_str = port or "Simulado"
+        self._fs       = 250  # sample rate [Hz]
 
     # ------------------------------------------------------------------
     def connect(self):
@@ -40,8 +41,11 @@ class MCUSerialBridge:
 
     def get_latest(self, n_samples):
         items = []
-        while not self.data_queue.empty() and len(items) < n_samples:
-            items.append(self.data_queue.get_nowait())
+        while len(items) < n_samples:
+            try:
+                items.append(self.data_queue.get_nowait())
+            except queue.Empty:
+                break
         return items
 
     def send_command(self, cmd: str):
@@ -74,7 +78,7 @@ class MCUSerialBridge:
                                   rng.standard_normal() * 4, 0, 4095))
             try:
                 self.data_queue.put_nowait((adc660, adc940))
-                self._total += 1
+                self._total += 1  # GIL makes this safe for display-only reads
             except queue.Full:
                 pass
             t  += dt
@@ -88,13 +92,14 @@ class MCUSerialBridge:
                 if parsed:
                     try:
                         self.data_queue.put_nowait(parsed)
-                        self._total += 1
+                        self._total += 1  # GIL makes this safe for display-only reads
                     except queue.Full:
                         pass
-            except Exception:
+            except Exception as exc:
+                import logging
+                logging.warning("Serial read error: %s", exc)
                 break
 
     @property
     def status_string(self):
-        rate = "250 Hz"
-        return f"Recibidas: {self._total} muestras | {rate} | {self._port_str}"
+        return f"Recibidas: {self._total} muestras | {self._fs} Hz | {self._port_str}"
