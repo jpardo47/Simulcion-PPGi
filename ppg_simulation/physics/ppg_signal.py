@@ -32,7 +32,6 @@ class PPGSignalGenerator:
 
         # Pre-compute DC baseline (Fast Mode)
         self._dc_660, self._dc_940 = self.compute_dc_baseline()
-        self._L_eff = 5.0   # differential path length factor [mm]
         self._noise_std = self._compute_noise_std()
 
         # Create RNG once (not per-sample)
@@ -40,7 +39,10 @@ class PPGSignalGenerator:
 
     # ------------------------------------------------------------------
     def compute_dc_baseline(self):
-        """Solve diffusion for static geometry at both wavelengths."""
+        """Solve diffusion for static geometry at both wavelengths.
+
+        Returns: (dc_660, dc_940) — float32 arrays of shape (16,).
+        """
         nx, ny = self.tm.nx, self.tm.ny
         src    = (nx // 2, 0)               # dorsal center -> LED
         vpos   = self.da.voxel_positions(nx, ny)
@@ -48,14 +50,13 @@ class PPGSignalGenerator:
         results = []
         for wl_idx in range(2):
             self.tm.wl = wl_idx
-            self.sol.tm = self.tm
             self.sol.build_diffusion_matrix()
             phi = self.sol.solve(src, source_power_mW=1.0)
             sigs = self.sol.compute_detector_signals(phi, vpos)
             adc_vals = np.array([
                 self.da.power_to_adc(s, wavelength_idx=wl_idx)
                 for s in sigs
-            ], dtype=np.float64)
+            ], dtype=np.float32)
             results.append(adc_vals)
 
         # Restore wavelength
@@ -75,7 +76,7 @@ class PPGSignalGenerator:
         A = self.tm.get_pulse_waveform(np.array([self.t]))[0]
 
         # Fast mode: modulate DC with pulse waveform
-        pi  = PULSE["perfusion_index"]
+        perf_idx = PULSE["perfusion_index"]
 
         inactive = self._inactive
         buf      = self.signals_buf[inactive]
@@ -85,11 +86,11 @@ class PPGSignalGenerator:
 
         for ch in range(16):
             # 660 nm channel
-            delta = self._dc_660[ch] * pi * A
+            delta = self._dc_660[ch] * perf_idx * A
             noise = self._rng.normal(0.0, self._noise_std)
             buf[ch, 0, -1] = np.clip(self._dc_660[ch] - delta + noise, 0, 4095)
             # 940 nm channel
-            delta = self._dc_940[ch] * pi * A
+            delta = self._dc_940[ch] * perf_idx * A
             noise = self._rng.normal(0.0, self._noise_std)
             buf[ch, 1, -1] = np.clip(self._dc_940[ch] - delta + noise, 0, 4095)
 
