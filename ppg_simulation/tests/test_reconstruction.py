@@ -16,10 +16,11 @@ def test_absorption_map_shape(recon):
 
 def test_spo2_formula_known_value():
     rec = ImageReconstructor(np.eye(32, 100), nx=10, ny=10)
-    # R=0.5 → SpO2 = (0.665 - 0.319*0.5) / (-0.503 - 2.907*0.5)
+    # R=0.5 → SpO2 = (E_Hb_660 - E_Hb_940*0.5) / ((E_Hb_660-E_HbO2_660) - (E_Hb_940-E_HbO2_940)*0.5)
+    # = (3.226 - 0.665*0.5) / (2.907 + 0.503*0.5) = 2.8935 / 3.1585 ≈ 0.9161
     R = np.array([[0.5]])
     spo2 = rec._spo2_from_R(R)
-    expected = (0.665 - 0.319 * 0.5) / (-0.503 - 2.907 * 0.5)
+    expected = (3.226 - 0.665 * 0.5) / ((3.226 - 0.319) - (0.665 - 1.168) * 0.5)
     assert abs(spo2[0, 0] - expected) < 1e-10
 
 def test_spo2_map_shape(recon):

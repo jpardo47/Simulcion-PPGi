@@ -1,6 +1,7 @@
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
+from utils.constants import EXTINCTION
 
 
 class ImageReconstructor:
@@ -36,9 +37,15 @@ class ImageReconstructor:
     # ------------------------------------------------------------------
     @staticmethod
     def _spo2_from_R(R):
+        # Beer-Lambert derivation from extinction coefficients (Jobsis 1977):
+        # SpO2 = (E_Hb_660 - E_Hb_940·R) / ((E_Hb_660 - E_HbO2_660) - (E_Hb_940 - E_HbO2_940)·R)
+        a = EXTINCTION["Hb_660nm"]    # 3.226
+        b = EXTINCTION["Hb_940nm"]    # 0.665
+        c = EXTINCTION["HbO2_660nm"]  # 0.319
+        d = EXTINCTION["HbO2_940nm"]  # 1.168
+        num      = a - b * R
+        den      = (a - c) - (b - d) * R   # = 2.907 + 0.503·R (always positive)
         eps      = 1e-12
-        num      = 0.665 - 0.319 * R
-        den      = -0.503 - 2.907 * R
         safe_den = np.where(np.abs(den) > eps, den, 1.0)
         return np.where(np.abs(den) > eps, num / safe_den, 0.0)
 
