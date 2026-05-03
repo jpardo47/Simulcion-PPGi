@@ -1,7 +1,6 @@
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
-from utils.constants import FINGER
 
 
 class LightTransportSolver:
@@ -14,8 +13,6 @@ class LightTransportSolver:
     def __init__(self, tissue_model):
         self.tm  = tissue_model
         self._A  = None           # sparse system matrix (built once)
-        self._mu_a  = None
-        self._mu_sp = None
 
     @property
     def _h(self):
@@ -24,9 +21,7 @@ class LightTransportSolver:
     # ------------------------------------------------------------------
     def build_diffusion_matrix(self):
         tm = self.tm
-        mu_a, mu_sp, n_map, _ = tm.build_geometry()
-        self._mu_a  = mu_a
-        self._mu_sp = mu_sp
+        mu_a, mu_sp, _, _ = tm.build_geometry()
 
         nx, ny = tm.nx, tm.ny
         h  = self._h
@@ -69,7 +64,7 @@ class LightTransportSolver:
                         add(k, idx(ni, nj), -d_face)
                     else:
                         # Robin BC: outward flux = Phi / (2 * A_robin * D)
-                        coeff_center += d / (2.0 * A_robin)
+                        coeff_center += d / (2.0 * A_robin * h)
 
                 add(k, k, coeff_center)
 
@@ -79,6 +74,8 @@ class LightTransportSolver:
 
     # ------------------------------------------------------------------
     def solve(self, source_position, source_power_mW=1.0):
+        if self._A is None:
+            raise RuntimeError("Call build_diffusion_matrix() before solve().")
         nx, ny = self.tm.nx, self.tm.ny
         h = self._h
         N = nx * ny
@@ -88,6 +85,8 @@ class LightTransportSolver:
         S[si * ny + sj] = source_power_mW / (h * h)
 
         phi_vec, info = spla.cg(self._A, S, rtol=1e-6, maxiter=3000)
+        if info != 0:
+            raise RuntimeError(f"CG solver did not converge (info={info}). Increase maxiter or add a preconditioner.")
         phi_vec = np.clip(phi_vec, 0.0, None)
         return phi_vec.reshape(nx, ny)
 
@@ -117,6 +116,8 @@ class LightTransportSolver:
             phi_d     = self.solve(det_pos)          # adjoint by reciprocity
             phi_d_vec = phi_d.ravel()
             norm      = np.dot(phi_s_vec, phi_d_vec) + 1e-30
+            # Relative sensitivity (dimensionless): normalised by global inner product
+            # to decouple absolute source power from Jacobian shape.
             J[m, :]   = -(phi_s_vec * phi_d_vec) / norm
 
         return J
