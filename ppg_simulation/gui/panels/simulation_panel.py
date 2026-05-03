@@ -4,7 +4,6 @@ from tkinter import ttk
 import matplotlib
 matplotlib.use("TkAgg")
 import matplotlib.pyplot as plt
-import matplotlib.patches as patches
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from utils.constants import TISSUE_COLORS, FINGER, PULSE
 
@@ -31,12 +30,6 @@ class SimulationPanel(tk.Frame):
         self._canvas = FigureCanvasTkAgg(self._fig, master=self)
         self._canvas.get_tk_widget().pack(fill="both", expand=True)
 
-        # Persistent artists (updated in place for speed)
-        self._tissue_im  = None
-        self._phi_im     = None
-        self._art_patches = []
-        self._det_scatter = None
-
     def _toggle_view(self):
         self._view = "longitudinal" if self._view == "cross" else "cross"
         label = "↔ Sección transversal" if self._view == "longitudinal" \
@@ -45,6 +38,8 @@ class SimulationPanel(tk.Frame):
 
     # ------------------------------------------------------------------
     def update(self, state: dict):
+        if not state:
+            return
         if self._view == "cross":
             self._draw_cross_section(state)
         else:
@@ -64,7 +59,6 @@ class SimulationPanel(tk.Frame):
         phi    = state.get("phi_map")
         r_art  = state.get("artery_radius", PULSE["r_dc_mm"])
         det    = state.get("detector_positions")
-        nx     = labels.shape[0] if labels is not None else 50
 
         # Tissue colormap
         if labels is not None:
