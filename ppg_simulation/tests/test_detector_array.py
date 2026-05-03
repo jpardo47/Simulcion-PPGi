@@ -1,6 +1,5 @@
 import numpy as np
 from physics.detector_array import DetectorArray
-from utils.constants import DETECTOR_ARRAY
 
 def test_detector_count():
     da = DetectorArray()
@@ -8,9 +7,9 @@ def test_detector_count():
 
 def test_detector_positions_symmetric():
     da = DetectorArray()
-    xs = [p[0] for p in da.positions_mm]
-    assert any(x > 0 for x in xs)
-    assert any(x < 0 for x in xs)
+    xs = sorted(set(p[0] for p in da.positions_mm))
+    assert xs == [-3.0, -1.0, 1.0, 3.0]
+    assert len(da.positions_mm) == len(set(da.positions_mm))  # all unique
 
 def test_voxel_positions_shape():
     da = DetectorArray(nx=50, ny=50)

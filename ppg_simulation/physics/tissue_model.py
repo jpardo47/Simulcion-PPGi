@@ -1,16 +1,15 @@
 import numpy as np
-from utils.constants import TISSUE_OPTICAL_PROPS, FINGER, PULSE, TISSUE_LABELS
+from utils.constants import TISSUE_OPTICAL_PROPS, FINGER, PULSE, TISSUE_LABELS, DOMAIN_OVERSHOOT
 
 
 class FingerTissueModel:
-    _DOMAIN_OVERSHOOT = 1.125  # finger occupies ~89% of domain; edge voxels become air
 
     def __init__(self, nx=50, ny=50, wavelength_idx=0):
         self.nx = nx
         self.ny = ny
         self.wl = wavelength_idx
         self._current_r_art = PULSE["r_dc_mm"]
-        self.h = FINGER["total_diameter_mm"] * self._DOMAIN_OVERSHOOT / nx
+        self.h = FINGER["total_diameter_mm"] * DOMAIN_OVERSHOOT / nx
 
     def get_pulse_waveform(self, t_array):
         hr  = PULSE["heart_rate_bpm"]

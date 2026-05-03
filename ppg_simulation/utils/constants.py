@@ -1,3 +1,5 @@
+DOMAIN_OVERSHOOT = 1.125  # finger occupies ~89% of domain; edge voxels become air
+
 TISSUE_OPTICAL_PROPS = {
     "epidermis": {
         "mua": [0.23, 0.06], "mus": [20.00, 16.00],
@@ -49,7 +51,7 @@ DETECTOR_ARRAY = {
     "rows": 4, "cols": 4,
     "pitch_mm": 2.0,
     "active_area_mm2": 1.0,
-    "responsivity_AW": 0.6,
+    "responsivity_per_wl_AW": [0.40, 0.65],
     "R_TIA_ohm": 50000,
     "adc_bits": 12,
     "adc_vref": 3.3,

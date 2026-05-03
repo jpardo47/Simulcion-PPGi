@@ -1,14 +1,13 @@
 import numpy as np
-from utils.constants import DETECTOR_ARRAY, FINGER
+from utils.constants import DETECTOR_ARRAY, FINGER, DOMAIN_OVERSHOOT
 
 
 class DetectorArray:
     """4x4 array of photodetectors on the palmar (bottom) surface."""
 
-    # Responsivity per wavelength index [A/W]: 660nm, 940nm
-    _RESPONSIVITY = [0.40, 0.65]
-
-    def __init__(self, nx=None, ny=None):
+    def __init__(self, nx=50, ny=50):
+        # nx/ny accepted for API symmetry but not stored;
+        # pass them to voxel_positions() at call time.
         self.cfg = DETECTOR_ARRAY
         self._build_positions()
 
@@ -27,7 +26,7 @@ class DetectorArray:
 
     def voxel_positions(self, nx, ny):
         """Return list of (i,j) voxel indices for each detector on the palmar edge."""
-        h   = FINGER["total_diameter_mm"] / nx
+        h   = FINGER["total_diameter_mm"] * DOMAIN_OVERSHOOT / nx
         cx  = (nx - 1) / 2.0
         vpos = []
         for (x_mm, _) in self.positions_mm:
@@ -39,7 +38,7 @@ class DetectorArray:
 
     def power_to_adc(self, power_W, wavelength_idx=0):
         """Convert optical power [W] to 12-bit ADC count."""
-        R_lambda = self._RESPONSIVITY[wavelength_idx]
+        R_lambda = self.cfg["responsivity_per_wl_AW"][wavelength_idx]
         R_TIA    = self.cfg["R_TIA_ohm"]
         vref     = self.cfg["adc_vref"]
         bits     = self.cfg["adc_bits"]
