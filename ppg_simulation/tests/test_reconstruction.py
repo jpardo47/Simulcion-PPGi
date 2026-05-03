@@ -1,7 +1,6 @@
 import numpy as np
 import pytest
 from physics.reconstruction import ImageReconstructor
-from utils.constants import EXTINCTION
 
 @pytest.fixture
 def recon():

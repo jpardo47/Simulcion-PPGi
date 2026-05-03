@@ -36,10 +36,11 @@ class ImageReconstructor:
     # ------------------------------------------------------------------
     @staticmethod
     def _spo2_from_R(R):
-        eps = 1e-12
-        num = 0.665 - 0.319 * R
-        den = -0.503 - 2.907 * R
-        return np.where(np.abs(den) > eps, num / den, 0.0)
+        eps      = 1e-12
+        num      = 0.665 - 0.319 * R
+        den      = -0.503 - 2.907 * R
+        safe_den = np.where(np.abs(den) > eps, den, 1.0)
+        return np.where(np.abs(den) > eps, num / safe_den, 0.0)
 
     def compute_spo2_map(self, ac_660, dc_660, ac_940, dc_940):
         ac_660 = np.asarray(ac_660, dtype=np.float64)
