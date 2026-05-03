@@ -27,7 +27,8 @@ class SignalPanel(tk.Frame):
             rb.pack(side="left", padx=4, pady=2)
 
         # Main figure: 4×4 grid
-        self._fig = plt.figure(figsize=(5, 5), facecolor="#0f0f1a")
+        from matplotlib.figure import Figure
+        self._fig = Figure(figsize=(5, 5), facecolor="#0f0f1a")
         self._gs  = gridspec.GridSpec(4, 4, figure=self._fig,
                                        hspace=0.1, wspace=0.1)
         self._axes = []
@@ -49,9 +50,9 @@ class SignalPanel(tk.Frame):
 
         # Expanded subplot (hidden by default)
         self._expand_frame = tk.Frame(self, bg="#0f0f1a")
-        self._exp_fig, self._exp_axes = plt.subplots(
-            1, 2, figsize=(5, 2), facecolor="#0f0f1a"
-        )
+        from matplotlib.figure import Figure
+        self._exp_fig = Figure(figsize=(5, 2), facecolor="#0f0f1a")
+        self._exp_axes = [self._exp_fig.add_subplot(1, 2, i+1) for i in range(2)]
         for a in self._exp_axes:
             a.set_facecolor("#0d0d1f")
             a.tick_params(colors="#666", labelsize=7)
@@ -102,6 +103,7 @@ class SignalPanel(tk.Frame):
 
         for ch, ax in enumerate(self._axes):
             ax.clear()
+            ax.set_title(f"ch{ch}", fontsize=5, color="#555", pad=1)
             ax.set_facecolor("#0d0d1f")
             ax.set_xticks([]); ax.set_yticks([])
 
