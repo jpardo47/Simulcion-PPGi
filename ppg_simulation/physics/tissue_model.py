@@ -8,6 +8,7 @@ class FingerTissueModel:
         self.ny = ny
         self.wl = wavelength_idx
         self._current_r_art = PULSE["r_dc_mm"]
+        self.h = FINGER["total_diameter_mm"] * 1.125 / nx
 
     def get_pulse_waveform(self, t_array):
         hr  = PULSE["heart_rate_bpm"]
@@ -31,7 +32,7 @@ class FingerTissueModel:
         R        = FINGER["total_diameter_mm"] / 2.0      # 8.0 mm
         # Domain is slightly larger than the finger so edge voxels become air
         domain_mm = FINGER["total_diameter_mm"] * 1.125   # 18.0 mm for 16 mm finger
-        h        = domain_mm / nx                          # mm/voxel
+        h        = self.h                                  # mm/voxel
         cx, cy   = (nx - 1) / 2.0, (ny - 1) / 2.0
 
         # Layer boundary radii (mm from finger axis, outside-in)
