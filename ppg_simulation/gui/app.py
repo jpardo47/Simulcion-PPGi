@@ -244,12 +244,14 @@ class PPGSimulatorApp:
         inv = self._lambda_invalid
         self._lambda_invalid = False
 
-        def _recon(dy=delta_y.copy(), l=lam, invalidate=inv):
+        def _recon(dy=delta_y.copy(), l=lam, invalidate=inv,
+                   _ac660=ac660, _dc660=dc660, _ac940=ac940, _dc940=dc940,
+                   _buf=buf):
             if invalidate:
                 self._rec._lambda = None
             dmu    = self._rec.reconstruct_absorption_map(dy, lambda_reg=l)
-            spo2   = self._rec.compute_spo2_map(ac660, dc660, ac940, dc940)
-            pi_map = self._rec.compute_perfusion_map(buf)
+            spo2   = self._rec.compute_spo2_map(_ac660, _dc660, _ac940, _dc940)
+            pi_map = self._rec.compute_perfusion_map(_buf)
             result = {"delta_mua_map": dmu, "spo2_image": spo2, "pi_image": pi_map}
             self.root.after(0, lambda d=result: self._state.update(d))
 
