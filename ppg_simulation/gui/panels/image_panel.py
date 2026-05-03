@@ -37,6 +37,7 @@ class ImagePanel(tk.Frame):
             a.set_facecolor("#0d0d1f")
         self._canvas = FigureCanvasTkAgg(self._fig, master=self)
         self._canvas.get_tk_widget().pack(fill="both", expand=True)
+        self._cbars = []
 
     def _on_tab(self):
         self._map   = self._tab_var.get()
@@ -49,6 +50,11 @@ class ImagePanel(tk.Frame):
     def update(self, state: dict):
         if not state:
             return
+
+        for cb in self._cbars:
+            cb.remove()
+        self._cbars.clear()
+
         spo2_img = state.get("spo2_image")
         pi_img   = state.get("pi_image")
         dmu_img  = state.get("delta_mua_map")
@@ -76,7 +82,8 @@ class ImagePanel(tk.Frame):
             self._axes[2].set_visible(False)
             im = ax.imshow(data, cmap=cmap, vmin=vmin, vmax=vmax,
                            origin="lower", aspect="equal")
-            self._fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+            cb = self._fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+            self._cbars.append(cb)
             ax.set_title(title, color="#eee", fontsize=8)
             ax.set_visible(True)
         else:
@@ -85,7 +92,8 @@ class ImagePanel(tk.Frame):
                 ax.set_visible(True)
                 im = ax.imshow(data, cmap=cmap, vmin=vmin, vmax=vmax,
                                origin="lower", aspect="equal")
-                self._fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+                cb = self._fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+                self._cbars.append(cb)
                 ax.set_title(title, color="#eee", fontsize=7)
 
         self._canvas.draw_idle()
