@@ -11,7 +11,7 @@ def test_epidermis_660nm():
     assert e["thickness"] == 0.14
 
 def test_artery_940nm():
-    a = TISSUE_OPTICAL_PROPS["artery_oxygenated"]
+    a = TISSUE_OPTICAL_PROPS["artery"]
     assert a["mua"][1] == 5.96
     assert a["mus"][1] == 700.0
     assert a["g"][1]   == 0.96
