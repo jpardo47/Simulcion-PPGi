@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>PPGi Ultra-Realista 3D — Morfofisiológica</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#06060f;color:#dde;font-family:'Consolas','Courier New',monospace;font-size:12px}
+#splash{position:fixed;inset:0;background:#06060f;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;gap:16px}
+#splash h2{color:#88aaff;font-size:18px;letter-spacing:2px}
+#splash p{color:#556;font-size:11px}
+#pbar-outer{width:280px;height:4px;background:#1a1a2e;border-radius:2px}
+#pbar{width:0%;height:100%;background:#88aaff;border-radius:2px;transition:width 0.15s}
+header{height:40px;background:#0c0c1c;border-bottom:1px solid #1a1a2e;display:flex;align-items:center;gap:10px;padding:0 12px;flex-shrink:0}
+header h1{font-size:13px;color:#88aaff;letter-spacing:1px;white-space:nowrap}
+.badge{font-size:9px;background:#141428;border:1px solid #2a2a44;padding:2px 6px;border-radius:2px;color:#778;white-space:nowrap}
+#fps{margin-left:auto;font-size:10px;color:#44aa44}
+.main{height:calc(100vh - 40px);display:grid;grid-template-columns:300px 1fr 256px;grid-template-rows:1fr 1fr;gap:3px;padding:3px;min-height:0}
+.panel{background:#08081a;border:1px solid #141428;border-radius:3px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.ptitle{background:#0f0f20;border-bottom:1px solid #141428;padding:3px 8px;font-size:10px;color:#6688cc;display:flex;align-items:center;gap:6px;flex-shrink:0}
+.dot{width:5px;height:5px;border-radius:50%;flex-shrink:0;animation:blink 1.1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.panel canvas{flex:1;display:block;min-height:0;min-width:0}
+#p-ctrl{grid-column:3;grid-row:1/3}
+#ctrl-body{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-bottom:2px}
+.metric{background:#0f0f20;border:1px solid #1a1a2e;border-radius:3px;padding:5px 6px;text-align:center}
+.metric .val{font-size:15px;font-weight:bold;color:#88aaff;line-height:1.1}
+.metric .lbl{font-size:8px;color:#557;margin-top:1px}
+.metric .unit{font-size:8px;color:#446}
+.hdiv{height:1px;background:#141428}
+.cg{display:flex;flex-direction:column;gap:2px}
+.cl{font-size:9px;color:#779;display:flex;justify-content:space-between}
+.cl span{color:#ffcc55}
+input[type=range]{-webkit-appearance:none;width:100%;height:3px;background:#141428;border-radius:2px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:10px;border-radius:50%;background:#6688cc;cursor:pointer}
+.brow{display:flex;gap:4px;flex-wrap:wrap}
+.btn{background:#141428;border:1px solid #252540;color:#99aacc;padding:4px 8px;border-radius:2px;font-family:inherit;font-size:10px;cursor:pointer;transition:background .1s}
+.btn:hover{background:#202038}
+.btn.on{background:#1a2244;border-color:#6688cc;color:#aaccff}
+.chain-title{font-size:9px;color:#446;text-align:center}
+</style>
+</head>
+<body>
+<div id="splash">
+  <h2>PPGi ULTRA-REALISTA 3D</h2>
+  <div id="pbar-outer"><div id="pbar"></div></div>
+  <p id="splash-msg">Inicializando...</p>
+</div>
+<header>
+  <h1>PPGi MORFOFISIOLÓGICA 3D</h1>
+  <span class="badge">660 nm / 940 nm</span>
+  <span class="badge">4×4 Detectores — 16 ch</span>
+  <span class="badge">Born-Tikhonov</span>
+  <span class="badge">DSA Biplanar</span>
+  <div id="fps">● 0 fps</div>
+</header>
+<div class="main">
+  <div class="panel" style="grid-column:1;grid-row:1">
+    <div class="ptitle"><span class="dot" style="background:#f4a460"></span>DEDO 3D
+      <button class="btn on" id="btn-view3d" style="margin-left:auto;padding:2px 6px;font-size:9px">↔ Long.</button>
+    </div>
+    <canvas id="c-3d"></canvas>
+  </div>
+  <div class="panel" style="grid-column:1;grid-row:2">
+    <div class="ptitle"><span class="dot" style="background:#ff4444"></span>PPG 660 nm &amp; 940 nm</div>
+    <canvas id="c-ppg"></canvas>
+  </div>
+  <div class="panel" style="grid-column:2;grid-row:1">
+    <div class="ptitle"><span class="dot" style="background:#ff5533"></span>SECCIÓN TRANSVERSAL — Fluencia + Difusión Óptica</div>
+    <canvas id="c-cross"></canvas>
+  </div>
+  <div class="panel" style="grid-column:2;grid-row:2">
+    <div class="ptitle"><span class="dot" style="background:#44ffaa"></span>ANGIOGRAFÍA DSA BIPLANAR — Reconstrucción Tikhonov</div>
+    <canvas id="c-angio"></canvas>
+  </div>
+  <div class="panel" id="p-ctrl">
+    <div class="ptitle">PARÁMETROS MORFOFISIOLÓGICOS</div>
+    <div id="ctrl-body">
+      <div class="metrics">
+        <div class="metric"><div class="val" id="m-hr">75</div><div class="unit">bpm</div><div class="lbl">Frec. Cardíaca</div></div>
+        <div class="metric"><div class="val" id="m-spo2">98</div><div class="unit">%</div><div class="lbl">SpO₂</div></div>
+        <div class="metric"><div class="val" id="m-pi">2.0</div><div class="unit">%</div><div class="lbl">Perf. Index</div></div>
+        <div class="metric"><div class="val" id="m-bp">--</div><div class="unit">mmHg</div><div class="lbl">Presión Art.</div></div>
+        <div class="metric"><div class="val" id="m-spo2c">--</div><div class="unit">%</div><div class="lbl">SpO₂ calc.</div></div>
+        <div class="metric"><div class="val" id="m-vout">0</div><div class="unit">mV</div><div class="lbl">V_TIA</div></div>
+      </div>
+      <div class="hdiv"></div>
+      <div class="cg"><div class="cl">Frec. Cardíaca <span id="lhr">75 bpm</span></div><input type="range" id="sl-hr" min="40" max="200" value="75"></div>
+      <div class="cg"><div class="cl">SpO₂ <span id="lspo2">98%</span></div><input type="range" id="sl-spo2" min="70" max="100" value="98"></div>
+      <div class="cg"><div class="cl">Índice Perfusión <span id="lpi">2.0%</span></div><input type="range" id="sl-pi" min="1" max="100" value="20"></div>
+      <div class="cg"><div class="cl">Amplitud Pulsación <span id="lad">0.20 mm</span></div><input type="range" id="sl-ad" min="5" max="50" value="20"></div>
+      <div class="cg"><div class="cl">Rigidez Arterial <span id="lstiff">0.30</span></div><input type="range" id="sl-stiff" min="0" max="100" value="30"></div>
+      <div class="hdiv"></div>
+      <div class="cg"><div class="cl">Melanina (fototipo) <span id="lmel">0.02</span></div><input type="range" id="sl-mel" min="1" max="43" value="2"></div>
+      <div class="cg"><div class="cl">Grosor Epidermis <span id="lepid">0.14 mm</span></div><input type="range" id="sl-epid" min="5" max="30" value="14"></div>
+      <div class="cg"><div class="cl">Grosor Dermis <span id="lderm">2.40 mm</span></div><input type="range" id="sl-derm" min="100" max="400" value="240"></div>
+      <div class="cg"><div class="cl">Grosor Hipodermis <span id="lhyp">2.50 mm</span></div><input type="range" id="sl-hyp" min="100" max="600" value="250"></div>
+      <div class="hdiv"></div>
+      <div class="cg"><div class="cl">Potencia LED <span id="lled">1.0×</span></div><input type="range" id="sl-led" min="10" max="500" value="100"></div>
+      <div class="cg"><div class="cl">R_TIA <span id="ltia">50 kΩ</span></div><input type="range" id="sl-tia" min="10" max="500" value="50"></div>
+      <div class="cg"><div class="cl">Bits ADC <span id="ladc">12 bit</span></div><input type="range" id="sl-adc" min="8" max="16" value="12"></div>
+      <div class="cg"><div class="cl">SNR <span id="lsnr">40 dB</span></div><input type="range" id="sl-snr" min="10" max="60" value="40"></div>
+      <div class="hdiv"></div>
+      <div class="brow">
+        <button class="btn on" id="btn-run">⏸ Pausar</button>
+        <button class="btn on" id="btn-fluence">Fluencia</button>
+        <button class="btn" id="btn-banana">Banana</button>
+        <button class="btn on" id="btn-dsa">DSA</button>
+      </div>
+      <div class="hdiv"></div>
+      <div class="chain-title">CADENA ELECTRÓNICA</div>
+      <canvas id="c-chain" style="width:100%;height:68px;flex:none"></canvas>
+    </div>
+  </div>
+</div>
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+// TISSUE OPTICAL PROPERTIES  (index: 0=air 1=epid 2=derm 3=hypo 4=musc 5=art 6=vein 7=bone)
+// mua[wl], musp[wl]  wl: 0=660nm  1=940nm   musp = mus*(1-g)
+// ═══════════════════════════════════════════════════════════════════════════════
+const TPROPS = [
+  { mua:[0.0001,0.0001], musp:[0.001,0.001] },  // 0 air
+  { mua:[0.23,  0.06  ], musp:[4.00, 3.20 ] },  // 1 epidermis
+  { mua:[0.14,  0.08  ], musp:[2.80, 1.94 ] },  // 2 dermis
+  { mua:[0.36,  0.08  ], musp:[2.38, 1.78 ] },  // 3 hypodermis
+  { mua:[0.28,  0.16  ], musp:[1.70, 0.76 ] },  // 4 muscle/tendon
+  { mua:[1.70,  5.96  ], musp:[43.9, 28.0 ] },  // 5 artery (oxygenated)
+  { mua:[3.84,  5.50  ], musp:[43.8, 27.8 ] },  // 6 vein (deoxygenated)
+  { mua:[0.08,  0.06  ], musp:[2.20, 1.90 ] },  // 7 bone
+];
+// RGB colors per tissue for cross-section rendering (grayscale: optical absorption contrast at 660nm)
+const TRGB = [
+  [5,5,5],        // 0 air
+  [205,205,205],  // 1 epidermis — high scattering
+  [158,158,158],  // 2 dermis
+  [185,185,185],  // 3 hypodermis — fat, low absorption
+  [95,95,95],     // 4 muscle/tendon
+  [38,38,38],     // 5 artery — very high absorption at 660nm (oxy-Hb)
+  [25,25,25],     // 6 vein — highest absorption (deoxy-Hb)
+  [178,178,178],  // 7 bone
+];
+// Photodiode responsivity A/W at each wavelength
+const RLAMBDA = [0.40, 0.65];
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// USER PARAMETERS
+// ═══════════════════════════════════════════════════════════════════════════════
+const params = {
+  hr:75, spo2:98, pi:0.02, artDelta:0.20, stiffness:0.30, melanin:0.02,
+  epidThick:0.14, dermThick:2.40, hypThick:2.50,
+  ledPower:1.0, rTia:50000, adcBits:12, snr:40,
+  showFluence:true, showBanana:false, useDsa:true,
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PHYSICS GRID  (64×64 covering 16mm×16mm cross-section)
+// ═══════════════════════════════════════════════════════════════════════════════
+const NX=64, NY=64, H_MM=16/NX;  // 0.25 mm/voxel
+const CX=NX/2, CY=NY/2;
+// x = (i-CX)*H_MM  [mm]   y = (j-CY)*H_MM  [mm]   j↑ = dorsal (+y)
+// LED (dorsal center): i=32, j=61
+const SRC_I=32, SRC_J=61;
+// 4 detector x-columns at -3,-1,+1,+3 mm → grid i = 20,28,36,44
+const DET_I=[-3,-1,1,3].map(x=>Math.round(x/H_MM+CX));
+const DET_J=2; // palmar edge
+
+// Precomputed physics arrays
+let tissueMap = new Uint8Array(NX*NY);
+let phiSrc    = new Float32Array(NX*NY);
+const phiDets = [null,null,null,null];
+const sensW   = [null,null,null,null];  // banana sensitivity maps
+let sensNorm  = new Float32Array(NX*NY); // Tikhonov denominator
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SIMULATION STATE
+// ═══════════════════════════════════════════════════════════════════════════════
+let running=true, simTime=0, lastTs=null, needsRebuild=false;
+let pulseMin=0, pulseMax=1, artRadius=1.0, pulseA=0;
+
+const HIST=300;
+const h660=new Float32Array(HIST), h940=new Float32Array(HIST);
+let hPtr=0;
+const det660=new Float32Array(16), det940=new Float32Array(16);
+let dcRef660=2000, dcRef940=1800, ac660=50, ac940=30;
+
+const reconImg = new Float32Array(NX*NY);
+const dsaImg   = new Float32Array(NX*NY);
+const apGrid   = new Float32Array(16);
+
+let view3d='oblique';
+let frameCount=0, fpsTime=0;
+let rot3dY=0.0, rot3dX=0.0;  // rotation angles (radians) for interactive 3D
+let drag3d=false, drag3dLast={x:0,y:0};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ANATOMY — tissue map construction
+// ═══════════════════════════════════════════════════════════════════════════════
+function buildTissueMap(rArt) {
+  // Elliptical finger: rx=8.5mm lateral, ry_d=8.8mm dorsal, ry_p=7.2mm palmar (flatter palm)
+  const RX=8.5, RY_D=8.8, RY_P=7.2;
+  function ellR(dx,dy) {
+    const ry = dy>=0 ? RY_D : RY_P;
+    return Math.sqrt((dx/RX)**2+(dy/ry)**2);  // =1 at boundary
+  }
+  // Layer thicknesses as fraction of ellipse radius at each point
+  const EPID=params.epidThick, DERM=params.dermThick, HYP=params.hypThick;
+  const bR=2.50;
+  for (let i=0;i<NX;i++) for (let j=0;j<NY;j++) {
+    const dx=(i-CX)*H_MM, dy=(j-CY)*H_MM;
+    const er=ellR(dx,dy);
+    let t=0;
+    if(er<=1.00) t=1;
+    if(er<=1.00-EPID/8.0) t=2;
+    if(er<=1.00-(EPID+DERM)/8.0) t=3;
+    if(er<=1.00-(EPID+DERM+HYP)/8.0) t=4;
+    if(Math.hypot(dx,dy)<=bR) t=7;
+    // Nail plate: dorsal arc, ~3mm wide, 1mm thick keratin
+    if(dy>7.0 && Math.abs(dx)<2.8 && dy<8.3) t=7;
+    // Digital arteries lateral at (±3.2, 0)
+    if(Math.hypot(dx-3.2,dy)<=rArt || Math.hypot(dx+3.2,dy)<=rArt) t=5;
+    // Veins dorsal/palmar at (0, ±4.5)
+    if(Math.hypot(dx,dy-4.2)<=0.75 || Math.hypot(dx,dy+4.2)<=0.75) t=6;
+    tissueMap[i*NY+j]=t;
+  }
+}
+
+function getMuEff(label, wl) {
+  const p=TPROPS[label];
+  const ma=p.mua[wl], ms=p.musp[wl];
+  return Math.sqrt(3*ma*(ma+ms));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// OPTICAL MODEL — path-integral Green's function fluence
+// ═══════════════════════════════════════════════════════════════════════════════
+function computeFluence(si, sj, wl) {
+  const phi=new Float32Array(NX*NY);
+  for (let i=0;i<NX;i++) for (let j=0;j<NY;j++) {
+    const di=i-si, dj=j-sj;
+    const d=Math.hypot(di,dj);
+    if(d<0.5){ phi[i*NY+j]=1e4; continue; }
+    // Trace Bresenham path from source to (i,j) — accumulate optical depth
+    const steps=Math.ceil(d)+1;
+    let od=0;
+    for (let s=0;s<=steps;s++) {
+      const pi2=Math.round(si+di*s/steps);
+      const pj2=Math.round(sj+dj*s/steps);
+      if(pi2>=0&&pi2<NX&&pj2>=0&&pj2<NY)
+        od+=getMuEff(tissueMap[pi2*NY+pj2],wl)*H_MM;
+    }
+    phi[i*NY+j]=Math.exp(-od)/(d*H_MM+0.1);
+  }
+  return phi;
+}
+
+// Sensitivity (banana) for 4 detectors — Born approximation J_mk = Φ_s(r)*Φ_d(r)
+function buildSensitivity(wl) {
+  phiSrc=computeFluence(SRC_I,SRC_J,wl);
+  for (let k=0;k<4;k++) {
+    phiDets[k]=computeFluence(DET_I[k],DET_J,wl);
+    const w=new Float32Array(NX*NY);
+    let sum=0;
+    for (let n=0;n<NX*NY;n++) { w[n]=phiSrc[n]*phiDets[k][n]; sum+=w[n]; }
+    if(sum>0) for (let n=0;n<NX*NY;n++) w[n]/=sum;
+    sensW[k]=w;
+  }
+  // Tikhonov denominator: Σ_k W_k² + λ
+  const LAM=1e-5;
+  for (let n=0;n<NX*NY;n++) {
+    let s=LAM;
+    for (let k=0;k<4;k++) s+=sensW[k][n]*sensW[k][n];
+    sensNorm[n]=s;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PPG WAVEFORM — with dicrotic notch
+// ═══════════════════════════════════════════════════════════════════════════════
+function ppgRaw(t) {
+  const T=60/params.hr, tm=t%T;
+  const sys=Math.exp(-80*(tm-0.15*T)**2);
+  const notch=-(0.12*(1-params.stiffness))*Math.exp(-300*(tm-0.36*T)**2);
+  const dia=0.18*Math.exp(-120*(tm-0.52*T)**2);
+  return Math.max(0, sys+notch+dia);
+}
+function calibPulse() {
+  const T=60/params.hr;
+  let mn=1e9, mx=-1e9;
+  for (let i=0;i<250;i++) { const v=ppgRaw(i*T/250); if(v<mn)mn=v; if(v>mx)mx=v; }
+  pulseMin=mn; pulseMax=mx;
+}
+function normPulse(t) {
+  const r=pulseMax-pulseMin;
+  return r>0?(ppgRaw(t)-pulseMin)/r:0;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SIGNAL MODEL — per-frame computation
+// ═══════════════════════════════════════════════════════════════════════════════
+function computeColSignal(kcol, wl, A) {
+  if(!sensW[kcol]) return 2000;
+  // DC estimate: fluence at detector location (proxy for DC baseline)
+  const dN=DET_I[kcol]*NY+DET_J;
+  const dcBase=(phiSrc[dN]+1e-12)*params.ledPower*4000*(wl===0?1.0:0.90);
+  // SpO2-dependent absorption
+  const s=params.spo2/100;
+  const mua_art_wl=wl===0?(s*1.70+(1-s)*3.84):(s*5.96+(1-s)*5.50);
+  const mua_back=TPROPS[3].mua[wl];
+  // ΔV_frac from artery radius change
+  const dVfrac=(artRadius*artRadius-1.0)/(1.0);
+  const dMua=(mua_art_wl-mua_back)*Math.abs(dVfrac)*params.pi/0.02;
+  // ΔI = Σ_r W(r)*Δμa(r)*h² over artery voxels
+  let dI=0;
+  for (let n=0;n<NX*NY;n++) if(tissueMap[n]===5) dI+=sensW[kcol][n]*dMua;
+  dI*=H_MM*H_MM;
+  // Noise
+  const snrLin=Math.pow(10,params.snr/20);
+  const noise=(Math.random()+Math.random()-1)*dcBase/snrLin;
+  const maxADC=(1<<params.adcBits)-1;
+  return Math.max(0,Math.min(maxADC, dcBase*(1-A*dI)+noise));
+}
+
+function physicsStep(t) {
+  pulseA=normPulse(t);
+  artRadius=1.0+params.artDelta*pulseA;
+  // Update tissue map only when artery significantly moved
+  buildTissueMap(artRadius);
+
+  // 16 channels: 4 rows × 4 cols
+  let sum6=0, sum9=0;
+  for (let row=0;row<4;row++) for (let col=0;col<4;col++) {
+    const ch=row*4+col;
+    const sf=1+0.05*Math.sin(row*Math.PI/3); // subtle z-row variation
+    det660[ch]=computeColSignal(col,0,pulseA)*sf;
+    det940[ch]=computeColSignal(col,1,pulseA)*sf;
+    sum6+=det660[ch]; sum9+=det940[ch];
+  }
+  const avg6=sum6/16, avg9=sum9/16;
+  h660[hPtr]=avg6; h940[hPtr]=avg9; hPtr=(hPtr+1)%HIST;
+
+  // DC/AC estimation from ring buffer
+  let mn6=1e9,mx6=-1e9,mn9=1e9,mx9=-1e9;
+  for (let i=0;i<HIST;i++) {
+    if(h660[i]<mn6)mn6=h660[i]; if(h660[i]>mx6)mx6=h660[i];
+    if(h940[i]<mn9)mn9=h940[i]; if(h940[i]>mx9)mx9=h940[i];
+  }
+  dcRef660=mx6; dcRef940=mx9;
+  ac660=mx6-mn6; ac940=mx9-mn9;
+
+  // Live metrics — blood pressure (mmHg) derived from pulse amplitude and arterial stiffness
+  {
+    const pSys=Math.round(110+params.stiffness*30+params.pi*200);
+    const pDia=Math.round(70+params.stiffness*15);
+    const pInst=Math.round(pDia+(pSys-pDia)*pulseA);
+    document.getElementById('m-bp').textContent=`${pInst}`;
+  }
+  const maxADC=(1<<params.adcBits)-1;
+  document.getElementById('m-vout').textContent=Math.round((avg6/maxADC)*3300);
+  if(dcRef660>0&&dcRef940>0&&ac940>0.1) {
+    const R=(ac660/dcRef660)/(ac940/dcRef940);
+    document.getElementById('m-spo2c').textContent=Math.max(70,Math.min(100,110-25*R)).toFixed(1);
+  }
+  const piPct=dcRef660>0?(ac660/dcRef660*100).toFixed(1):0;
+  document.getElementById('m-pi').textContent=piPct;
+
+  // ── Reconstruction (Born-Tikhonov) ──────────────────────────────────────
+  // ΔI_k = DC_ref - current_signal  (pulsatile component, per column)
+  const dI_k=[0,0,0,0];
+  for (let col=0;col<4;col++) {
+    let colSum=0;
+    for (let row=0;row<4;row++) colSum+=det660[row*4+col];
+    dI_k[col]=dcRef660-(colSum/4);
+  }
+  // Δμa_recon(r) = [Σ_k W_k(r)*ΔI_k] / [Σ_k W_k²(r)+λ]
+  let maxR=0;
+  for (let n=0;n<NX*NY;n++) {
+    let num=0;
+    for (let k=0;k<4;k++) num+=sensW[k][n]*dI_k[k];
+    const v=num/sensNorm[n];
+    reconImg[n]=v>0?v:0;
+    if(reconImg[n]>maxR) maxR=reconImg[n];
+  }
+  if(maxR>0) for (let n=0;n<NX*NY;n++) reconImg[n]/=maxR;
+
+  // DSA accumulation (decaying max)
+  if(params.useDsa) {
+    for (let n=0;n<NX*NY;n++) {
+      if(reconImg[n]>dsaImg[n]) dsaImg[n]=reconImg[n];
+      else dsaImg[n]*=0.986;
+    }
+  } else {
+    for (let n=0;n<NX*NY;n++) dsaImg[n]=reconImg[n];
+  }
+
+  // AP grid: 4×4 pulsatile signal per detector
+  for (let row=0;row<4;row++) for (let col=0;col<4;col++) {
+    const dv=dcRef660>10?(dcRef660-det660[row*4+col])/dcRef660:0;
+    const ap=apGrid[row*4+col];
+    apGrid[row*4+col]=dv>ap?dv:ap*0.990;
+  }
+  // Normalize AP
+  let apMax=0;
+  for (let n=0;n<16;n++) if(apGrid[n]>apMax) apMax=apGrid[n];
+  if(apMax>0) for (let n=0;n<16;n++) apGrid[n]/=apMax;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// COLOR MAPS
+// ═══════════════════════════════════════════════════════════════════════════════
+function inferno(t) {
+  t=Math.max(0,Math.min(1,t));
+  const P=[
+    [0.00,[0,0,4]],[0.13,[40,11,84]],[0.25,[101,21,110]],
+    [0.38,[159,42,99]],[0.50,[212,72,66]],[0.63,[245,125,21]],
+    [0.75,[250,193,39]],[0.88,[252,240,100]],[1.00,[252,255,255]]
+  ];
+  for (let i=0;i<P.length-1;i++) {
+    if(t<=P[i+1][0]) {
+      const f=(t-P[i][0])/(P[i+1][0]-P[i][0]);
+      return P[i][1].map((v,k)=>Math.round(v+f*(P[i+1][1][k]-v)));
+    }
+  }
+  return [252,255,255];
+}
+function hotColor(t) {
+  t=Math.max(0,Math.min(1,t));
+  const r=Math.min(1,t*3), g=Math.min(1,Math.max(0,t*3-1)), b=Math.min(1,Math.max(0,t*3-2));
+  return [Math.round(r*255),Math.round(g*255),Math.round(b*255)];
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CANVAS HELPERS
+// ═══════════════════════════════════════════════════════════════════════════════
+function fitCanvas(cv) {
+  const p=cv.parentElement, pt=p.querySelector('.ptitle');
+  const th=pt?pt.offsetHeight:0;
+  const r=p.getBoundingClientRect();
+  const w=Math.floor(r.width)-2, h=Math.floor(r.height)-th-2;
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+}
+// Bilinear sample from NX×NY Float32Array, px/py in [0,1]
+function bsample(arr,px,py) {
+  const x=Math.max(0,Math.min(NX-1.001,px*(NX-1)));
+  const y=Math.max(0,Math.min(NY-1.001,py*(NY-1)));
+  const ix=Math.floor(x), iy=Math.floor(y), fx=x-ix, fy=y-iy;
+  return arr[ix*NY+iy]*(1-fx)*(1-fy)+arr[(ix+1)*NY+iy]*fx*(1-fy)+
+         arr[ix*NY+iy+1]*(1-fx)*fy+arr[(ix+1)*NY+iy+1]*fx*fy;
+}
+// 3×3 box blur
+function boxBlur(src) {
+  const dst=new Float32Array(NX*NY);
+  for (let i=0;i<NX;i++) for (let j=0;j<NY;j++) {
+    let s=0,c=0;
+    for (let di=-1;di<=1;di++) for (let dj=-1;dj<=1;dj++) {
+      const ni=i+di,nj=j+dj;
+      if(ni>=0&&ni<NX&&nj>=0&&nj<NY){s+=src[ni*NY+nj];c++;}
+    }
+    dst[i*NY+j]=s/c;
+  }
+  return dst;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// RENDER: CROSS SECTION
+// ═══════════════════════════════════════════════════════════════════════════════
+function drawCross() {
+  const cv=document.getElementById('c-cross');
+  fitCanvas(cv);
+  const W=cv.width, H=cv.height;
+  const ctx=cv.getContext('2d');
+
+  // Find fluence max for normalization
+  let maxPhi=0;
+  for (let n=0;n<NX*NY;n++) if(phiSrc[n]>maxPhi) maxPhi=phiSrc[n];
+  // Find banana max
+  let maxW=0;
+  if(params.showBanana) for (let k=0;k<4;k++) for (let n=0;n<NX*NY;n++) if(sensW[k]&&sensW[k][n]>maxW) maxW=sensW[k][n];
+
+  // Render tissue + fluence as ImageData
+  const img=ctx.createImageData(W,H);
+  const d=img.data;
+  for (let py=0;py<H;py++) for (let px=0;px<W;px++) {
+    // Canvas pixel → grid voxel  (y flipped: py=0=dorsal, py=H=palmar)
+    const gi=Math.min(NX-1,Math.floor(px/W*NX));
+    const gj=Math.min(NY-1,Math.floor((1-py/H)*NY));
+    const n=gi*NY+gj;
+    const tc=TRGB[tissueMap[n]];
+    let gv=tc[0];  // grayscale (r=g=b in TRGB)
+
+    // Fluence overlay: additive white brightening (grayscale coherent)
+    if(params.showFluence) {
+      const phi=Math.min(1,phiSrc[n]/(maxPhi+1e-12));
+      gv=Math.round(gv+(255-gv)*phi*0.52);
+    }
+    // Banana overlay: cyan tint on grayscale
+    if(params.showBanana&&maxW>0) {
+      let bw=0;
+      for (let k=0;k<4;k++) if(sensW[k]) bw=Math.max(bw,sensW[k][n]);
+      const a=0.42*(bw/maxW);
+      const idx=(py*W+px)*4;
+      d[idx]=Math.round(gv*(1-a));d[idx+1]=Math.round(gv*(1-a)+160*a);d[idx+2]=Math.round(gv*(1-a)+255*a);d[idx+3]=255;
+      continue;
+    }
+    const idx=(py*W+px)*4;
+    d[idx]=gv;d[idx+1]=gv;d[idx+2]=gv;d[idx+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+
+  // Overlay: anatomical annotations using real mm coordinates
+  const scale=Math.min(W,H)/17.5;
+  const cx=W/2, cy=H/2;
+  const mm=(x,y)=>[cx+x*scale, cy-y*scale];
+
+  // Finger boundary — elliptical (rx=8.5, ry_d=8.8, ry_p=7.2 mm)
+  ctx.beginPath();ctx.ellipse(cx,cy,8.5*scale,8.3*scale,0,0,Math.PI*2);
+  ctx.strokeStyle='rgba(160,160,190,0.45)';ctx.lineWidth=1;ctx.stroke();
+  // Nail plate (dorsal arc)
+  ctx.beginPath();ctx.ellipse(cx,cy-7.6*scale,2.8*scale,0.7*scale,0,0,Math.PI*2);
+  ctx.strokeStyle='rgba(220,220,220,0.50)';ctx.lineWidth=0.8;ctx.stroke();
+  ctx.fillStyle='rgba(200,200,200,0.55)';ctx.font='7px Consolas';ctx.textAlign='center';
+  ctx.fillText('Uña',cx,cy-8.6*scale);
+
+  // Artery animated glow rings
+  for (const sx of [-3,3]) {
+    const [ax,ay]=mm(sx,0);
+    const grd=ctx.createRadialGradient(ax,ay,artRadius*scale*0.9,ax,ay,artRadius*scale*2.8);
+    grd.addColorStop(0,`rgba(255,50,30,${0.25+pulseA*0.35})`);
+    grd.addColorStop(1,'rgba(255,0,0,0)');
+    ctx.beginPath();ctx.arc(ax,ay,artRadius*scale*2.8,0,Math.PI*2);
+    ctx.fillStyle=grd;ctx.fill();
+  }
+
+  // LED halo
+  const [lx,ly]=mm(0,8.7);
+  const lgrd=ctx.createRadialGradient(lx,ly,0,lx,ly,7);
+  lgrd.addColorStop(0,'rgba(255,90,30,0.95)');lgrd.addColorStop(1,'rgba(255,0,0,0)');
+  ctx.beginPath();ctx.arc(lx,ly,6,0,Math.PI*2);ctx.fillStyle=lgrd;ctx.fill();
+  ctx.fillStyle='#ff7755';ctx.font='7px Consolas';ctx.textAlign='center';
+  ctx.fillText('LED',lx,ly-8);
+
+  // Detector squares
+  const dxArr=[-3,-1,1,3];
+  for (let k=0;k<4;k++) {
+    const [ddx,ddy]=mm(dxArr[k],-8.7);
+    const alpha=0.3+det660[k*4]/((1<<params.adcBits))*0.6;
+    ctx.fillStyle=`rgba(60,110,255,${alpha})`;
+    ctx.strokeStyle='rgba(80,140,255,0.75)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.rect(ddx-4,ddy-3,8,6);ctx.fill();ctx.stroke();
+  }
+  ctx.fillStyle='rgba(80,120,200,0.6)';ctx.font='7px Consolas';ctx.textAlign='center';
+  ctx.fillText('Detectores',cx,cy+8*scale+12);
+
+  // Tissue labels
+  const layLabels=[
+    [7.93,'Epidermis','#f0dbb0'],[6.6,'Dermis','#e8936a'],
+    [4.2,'Hipodermis','#c8922a'],[2.73,'Músculo','#b05050'],[0,'Hueso','#c8c8b8']
+  ];
+  ctx.font='7px Consolas';ctx.textAlign='left';
+  for (const [ry,name,col] of layLabels) {
+    const [lbx,lby]=mm(8.4, ry===0?0:ry);
+    ctx.fillStyle=col;ctx.fillText(name,lbx+2,lby+3);
+  }
+
+  // Pulse amplitude indicator
+  ctx.fillStyle=`rgba(255,${80+Math.floor(pulseA*100)},60,${0.6+pulseA*0.4})`;
+  ctx.font='bold 9px Consolas';ctx.textAlign='center';
+  ctx.fillText(`A=${pulseA.toFixed(3)}  r_art=${artRadius.toFixed(2)}mm`,cx,H-5);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// RENDER: 3D FINGER (pseudo-3D oblique)
+// ═══════════════════════════════════════════════════════════════════════════════
+function draw3D() {
+  const cv=document.getElementById('c-3d');
+  fitCanvas(cv);
+  const W=cv.width, H=cv.height;
+  const ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,W,H);ctx.fillStyle='#06060f';ctx.fillRect(0,0,W,H);
+
+  if(view3d==='longitudinal'){drawLongitudinal(ctx,W,H);return;}
+
+  // Rotation-aware pseudo-3D cylinder rendering
+  const cosY=Math.cos(rot3dY), sinY=Math.sin(rot3dY);
+  const tiltOff=rot3dX*H*0.25;  // vertical tilt offset
+
+  const ox=W*0.10, ow=W*0.80;
+  // Center shifts with tilt
+  const oy=H*0.50+tiltOff;
+  // Vertical half-height of finger: modulated by cos(rot3dY) — when rotated, appears thinner
+  const fhBase=H*0.31;
+  const fhD=fhBase*(0.55+0.45*Math.abs(cosY));  // dorsal half
+  const fhP=fhBase*(0.55+0.45*Math.abs(cosY));  // palmar half
+  const fh=fhBase;
+  const tipX=ox+ow, tipRx=fhBase*0.65, tipRy=fhD*0.95;
+
+  // Lateral skin visibility: when |sinY|>0 we see the lateral surface
+  const lateralVis=Math.abs(sinY);
+
+  // Drop shadow
+  ctx.save();ctx.filter='blur(8px)';
+  ctx.fillStyle='rgba(0,0,0,0.5)';
+  ctx.beginPath();ctx.ellipse(ox+ow*0.5,oy+fhP*1.18,ow*0.46,fhP*0.15,0,0,Math.PI*2);
+  ctx.fill();ctx.restore();
+
+  // Determine which surface faces viewer based on rot3dY
+  // rot3dY>0: left side rotated toward viewer (dorsal-left side visible)
+  const dorsalFacing = cosY >= 0;
+
+  // Skin gradient — changes with rotation to show different surface lighting
+  const lightAngle = rot3dY;
+  const bGrd=ctx.createLinearGradient(ox,oy-fhD,ox,oy+fhP);
+  if(dorsalFacing) {
+    bGrd.addColorStop(0,'#deb898');
+    bGrd.addColorStop(0.25+sinY*0.15,'#e8c4a0');
+    bGrd.addColorStop(0.50,'#d49060');
+    bGrd.addColorStop(0.80,'#c07850');
+    bGrd.addColorStop(1,'#a06040');
+  } else {
+    // Palmar surface (lighter, flatter)
+    bGrd.addColorStop(0,'#e8c8a8');
+    bGrd.addColorStop(0.40,'#f0d8b8');
+    bGrd.addColorStop(0.60,'#e0c090');
+    bGrd.addColorStop(1,'#c09060');
+  }
+
+  // Finger silhouette path — dorsal/palmar heights respond to rotation
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(ox,oy-fhD*0.82);
+  ctx.bezierCurveTo(ox+ow*0.25,oy-fhD*1.05,ox+ow*0.72,oy-fhD*0.88,tipX,oy-tipRy*0.58);
+  ctx.ellipse(tipX,oy,tipRx,tipRy,0,-Math.PI*0.5,Math.PI*0.5);
+  ctx.bezierCurveTo(ox+ow*0.72,oy+fhP*0.90,ox+ow*0.25,oy+fhP*0.96,ox,oy+fhP*0.80);
+  ctx.closePath();
+  ctx.fillStyle=bGrd;ctx.fill();
+
+  // Subsurface scattering glow (pulsing with heartbeat)
+  const sssAlpha=0.10+pulseA*0.12;
+  const sssGrd=ctx.createRadialGradient(ox+ow*0.42,oy,fh*0.04,ox+ow*0.42,oy,fh*0.70);
+  sssGrd.addColorStop(0,`rgba(230,60,40,${sssAlpha})`);
+  sssGrd.addColorStop(0.5,`rgba(180,25,20,${sssAlpha*0.4})`);
+  sssGrd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath();
+  ctx.moveTo(ox,oy-fhD*0.82);
+  ctx.bezierCurveTo(ox+ow*0.25,oy-fhD*1.05,ox+ow*0.72,oy-fhD*0.88,tipX,oy-tipRy*0.58);
+  ctx.ellipse(tipX,oy,tipRx,tipRy,0,-Math.PI*0.5,Math.PI*0.5);
+  ctx.bezierCurveTo(ox+ow*0.72,oy+fhP*0.90,ox+ow*0.25,oy+fhP*0.96,ox,oy+fhP*0.80);
+  ctx.closePath();ctx.fillStyle=sssGrd;ctx.fill();
+
+  // Specular highlight — shifts with rotation
+  const spOff=sinY*ow*0.18;
+  const spGrd=ctx.createLinearGradient(ox+ow*0.15+spOff,oy-fhD,ox+ow*0.15+spOff,oy-fhD*0.38);
+  spGrd.addColorStop(0,'rgba(255,255,240,0.32)');spGrd.addColorStop(1,'rgba(255,255,240,0)');
+  ctx.beginPath();
+  ctx.moveTo(ox+ow*0.04+spOff,oy-fhD*0.72);
+  ctx.bezierCurveTo(ox+ow*0.28+spOff,oy-fhD*0.95,ox+ow*0.68+spOff,oy-fhD*0.80,ox+ow*0.88+spOff,oy-fhD*0.50);
+  ctx.bezierCurveTo(ox+ow*0.68+spOff,oy-fhD*0.64,ox+ow*0.28+spOff,oy-fhD*0.72,ox+ow*0.04+spOff,oy-fhD*0.50);
+  ctx.closePath();ctx.fillStyle=spGrd;ctx.fill();
+
+  // Lateral band visible when rotated — shows side skin edge
+  if(lateralVis>0.12) {
+    const edgeW=lateralVis*fh*0.5;
+    const edgeX=sinY>0?ox:ox+ow;
+    const edgeGrd=ctx.createLinearGradient(edgeX,0,edgeX+(sinY>0?-edgeW:edgeW),0);
+    edgeGrd.addColorStop(0,'rgba(160,100,60,0.70)');
+    edgeGrd.addColorStop(1,'rgba(160,100,60,0)');
+    ctx.fillStyle=edgeGrd;
+    ctx.beginPath();
+    ctx.rect(sinY>0?edgeX-edgeW:edgeX,oy-fhD,edgeW,fhD+fhP);
+    ctx.fill();
+  }
+
+  // Nail — dorsal side, moves out of view when rotated to palmar side
+  const nailAlpha=Math.max(0,cosY);
+  if(nailAlpha>0.05) {
+    const nailX=ox+ow*0.80+sinY*ow*0.05;
+    ctx.globalAlpha=nailAlpha;
+    ctx.beginPath();ctx.ellipse(nailX,oy-fhD*0.49,ow*0.12,fhD*0.30,0,0,Math.PI*2);
+    const nGrd=ctx.createLinearGradient(nailX-ow*0.12,oy-fhD*0.82,nailX,oy-fhD*0.14);
+    nGrd.addColorStop(0,'rgba(245,225,205,0.85)');nGrd.addColorStop(1,'rgba(215,185,165,0.40)');
+    ctx.fillStyle=nGrd;ctx.fill();
+    ctx.strokeStyle='rgba(180,150,120,0.40)';ctx.lineWidth=0.5;ctx.stroke();
+    ctx.globalAlpha=1;
+  }
+  ctx.restore();
+
+  // LED module — dorsal, visible when dorsal faces viewer
+  const ledAlpha=Math.max(0,cosY)*0.85+0.15;
+  const ledXp=ox+ow*0.22+sinY*fh*0.4, ledYp=oy-fhD*0.90;
+  ctx.globalAlpha=ledAlpha;
+  ctx.fillStyle='#14142a';
+  ctx.beginPath();ctx.roundRect(ledXp-11,ledYp-5,22,10,2);ctx.fill();
+  const lhalo=ctx.createRadialGradient(ledXp,ledYp,0,ledXp,ledYp,13);
+  lhalo.addColorStop(0,`rgba(255,55,20,${0.65+pulseA*0.35})`);
+  lhalo.addColorStop(1,'rgba(255,0,0,0)');
+  ctx.beginPath();ctx.arc(ledXp,ledYp,11,0,Math.PI*2);ctx.fillStyle=lhalo;ctx.fill();
+  ctx.fillStyle='#ff7744';ctx.font='7px Consolas';ctx.textAlign='center';
+  ctx.fillText('660nm',ledXp,ledYp-14);
+  ctx.globalAlpha=1;
+
+  // Detector array — palmar, visible when palmar faces viewer
+  const detAlpha=Math.max(0,-cosY)*0.80+Math.max(0,cosY)*0.30+0.15;
+  const dmX=ox+ow*0.50-sinY*fh*0.3, dmY=oy+fhP*0.91;
+  ctx.globalAlpha=detAlpha;
+  ctx.fillStyle='#181828';
+  ctx.beginPath();ctx.roundRect(dmX-30,dmY-5,60,10,2);ctx.fill();
+  for (let ci=0;ci<4;ci++) {
+    const ddx=dmX-18+ci*12;
+    const sigBright=det660[ci*4]/((1<<params.adcBits)-1);
+    ctx.fillStyle=`rgba(55,100,255,${0.35+sigBright*0.55})`;
+    ctx.strokeStyle='rgba(75,130,255,0.65)';ctx.lineWidth=0.5;
+    ctx.beginPath();ctx.rect(ddx-4,dmY-4,8,8);ctx.fill();ctx.stroke();
+  }
+  ctx.fillStyle='#556688';ctx.font='7px Consolas';ctx.textAlign='center';
+  ctx.fillText('4×4 Detector Array — PPGi',dmX,dmY+14);
+  ctx.globalAlpha=1;
+
+  // Heartbeat label
+  ctx.fillStyle=`rgba(255,${70+Math.floor(pulseA*100)},60,0.90)`;
+  ctx.font='bold 10px Consolas';ctx.textAlign='center';
+  ctx.fillText(`♥ ${params.hr} bpm`,W/2,H-6);
+  // Rotation hint (disappears after first drag)
+  if(rot3dY===0&&rot3dX===0){
+    ctx.fillStyle='rgba(100,130,180,0.45)';ctx.font='8px Consolas';
+    ctx.fillText('← arrastrar para rotar →',W/2,H-18);
+  }
+}
+
+function drawLongitudinal(ctx,W,H) {
+  const LL=[
+    {n:'Epidermis',th:params.epidThick,c:'#f5deb3'},
+    {n:'Dermis',th:params.dermThick,c:'#e8936a'},
+    {n:'Hipodermis',th:params.hypThick,c:'#c8922a'},
+    {n:'Músculo/Tendón',th:0.46,c:'#8b3030'},
+    {n:'Hueso',th:5.0,c:'#c8c8b8'},
+  ];
+  const totalD=LL.reduce((s,l)=>s+l.th,0);
+  const pL=74,pR=10,pT=20,pB=26;
+  const dW=W-pL-pR, dH=H-pT-pB;
+  ctx.fillStyle='#6688cc';ctx.font='9px Consolas';ctx.textAlign='center';
+  ctx.fillText('PERFIL LONGITUDINAL — CAPAS',W/2,13);
+  let y=pT;
+  for (const L of LL) {
+    const lh=L.th/totalD*dH;
+    ctx.fillStyle=L.c;ctx.fillRect(pL,y,dW,lh);
+    ctx.strokeStyle='#0a0a1a';ctx.lineWidth=0.5;ctx.strokeRect(pL,y,dW,lh);
+    ctx.fillStyle='#111a';ctx.font=`${Math.max(7,Math.min(9,lh*0.42))}px Consolas`;
+    ctx.textAlign='right';ctx.fillText(L.n,pL-3,y+lh/2+3);
+    if(lh>12){
+      ctx.fillStyle='rgba(255,255,255,0.38)';ctx.textAlign='center';
+      ctx.fillText(`${L.th.toFixed(2)} mm`,pL+dW/2,y+lh/2+3);
+    }
+    y+=lh;
+  }
+  ctx.fillStyle='#446';ctx.font='8px Consolas';ctx.textAlign='center';
+  ctx.fillText('Longitud del dedo (mm)',pL+dW/2,H-4);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// RENDER: PPG SIGNALS
+// ═══════════════════════════════════════════════════════════════════════════════
+function drawPPG() {
+  const cv=document.getElementById('c-ppg');
+  fitCanvas(cv);
+  const W=cv.width, H=cv.height;
+  const ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,W,H);ctx.fillStyle='#04040e';ctx.fillRect(0,0,W,H);
+
+  const pL=44,pR=8,pT=10,pB=32,dW=W-pL-pR,dH=H-pT-pB;
+  // Dynamic Y range
+  let mn=1e9,mx=-1e9;
+  for (let i=0;i<HIST;i++) {
+    if(h660[i]<mn)mn=h660[i]; if(h660[i]>mx)mx=h660[i];
+    if(h940[i]<mn)mn=h940[i]; if(h940[i]>mx)mx=h940[i];
+  }
+  const mg=(mx-mn)*0.18+15;
+  const yMin=mn-mg, yMax=mx+mg, yRng=yMax-yMin;
+
+  // Grid
+  ctx.strokeStyle='#0e0e22';ctx.lineWidth=1;
+  for (let g=0;g<=4;g++) {
+    const gy=pT+g/4*dH;
+    ctx.beginPath();ctx.moveTo(pL,gy);ctx.lineTo(pL+dW,gy);ctx.stroke();
+  }
+
+  // Draw both channels
+  const sigPairs=[[h660,'#ff4444'],[h940,'#4499ff']];
+  for (const [buf,col] of sigPairs) {
+    // Gradient fill under curve
+    ctx.beginPath();
+    for (let i=0;i<HIST;i++) {
+      const idx=(hPtr+i)%HIST;
+      const x=pL+i/(HIST-1)*dW;
+      const y=pT+dH-(buf[idx]-yMin)/yRng*dH;
+      if(i===0){ctx.moveTo(x,pT+dH);}
+      ctx.lineTo(x,y);
+    }
+    ctx.lineTo(pL+dW,pT+dH);ctx.closePath();
+    const fg=ctx.createLinearGradient(0,pT,0,pT+dH);
+    const colAlpha=col==='#ff4444'?'rgba(255,68,68,0.18)':'rgba(68,153,255,0.14)';
+    fg.addColorStop(0,colAlpha);fg.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=fg;ctx.fill();
+    // Signal line
+    ctx.beginPath();ctx.strokeStyle=col;ctx.lineWidth=1.4;ctx.lineJoin='round';
+    for (let i=0;i<HIST;i++) {
+      const idx=(hPtr+i)%HIST;
+      const x=pL+i/(HIST-1)*dW;
+      const y=pT+dH-(buf[idx]-yMin)/yRng*dH;
+      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+
+  // Dicrotic notch markers on 660nm
+  if(ac660>5) {
+    for (let i=3;i<HIST-3;i++) {
+      const idx=(hPtr+i)%HIST;
+      const ip=(hPtr+i-2)%HIST, inn=(hPtr+i+2)%HIST;
+      if(h660[idx]<h660[ip]*0.995&&h660[idx]<h660[inn]*0.995&&h660[idx]<dcRef660-ac660*0.15) {
+        const x=pL+i/(HIST-1)*dW;
+        const y=pT+dH-(h660[idx]-yMin)/yRng*dH;
+        ctx.fillStyle='#ffcc33';
+        ctx.beginPath();ctx.moveTo(x,y-5);ctx.lineTo(x-3,y);ctx.lineTo(x+3,y);ctx.closePath();ctx.fill();
+        break; // one marker per pass
+      }
+    }
+  }
+
+  // DC reference line
+  if(dcRef660>yMin) {
+    const yDC=pT+dH-(dcRef660-yMin)/yRng*dH;
+    ctx.strokeStyle='rgba(255,100,100,0.28)';ctx.lineWidth=0.5;ctx.setLineDash([4,4]);
+    ctx.beginPath();ctx.moveTo(pL,yDC);ctx.lineTo(pL+dW,yDC);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='rgba(255,100,100,0.55)';ctx.font='7px Consolas';ctx.textAlign='left';
+    ctx.fillText('DC',pL+2,yDC-2);
+  }
+
+  // Y-axis ticks
+  ctx.fillStyle='#334';ctx.font='8px Consolas';ctx.textAlign='right';
+  for (let g=0;g<=4;g++) ctx.fillText(Math.round(yMax-g/4*yRng),pL-3,pT+g/4*dH+3);
+  ctx.fillStyle='#334';ctx.textAlign='left';ctx.fillText('ADC',2,pT+dH/2+3);
+
+  // Legend
+  ctx.font='8px Consolas';ctx.textAlign='right';
+  ctx.fillStyle='#ff5555';ctx.fillText('660nm',W-pR-30,pT+10);
+  ctx.fillStyle='#4499ff';ctx.fillText('940nm',W-pR,pT+10);
+
+  // SpO2 overlay
+  const spo2el=document.getElementById('m-spo2c');
+  if(spo2el.textContent!=='--') {
+    ctx.fillStyle='rgba(140,180,255,0.75)';ctx.font='bold 9px Consolas';ctx.textAlign='center';
+    ctx.fillText(`SpO₂ = ${spo2el.textContent}%`,pL+dW*0.72,pT+22);
+  }
+
+  // X label
+  ctx.fillStyle='#334';ctx.font='7px Consolas';ctx.textAlign='center';
+  ctx.fillText(`← 3 s (${params.hr} bpm) ♥`,pL+dW/2,H-4);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// RENDER: ANGIOGRAPHY BIPLANAR DSA
+// ═══════════════════════════════════════════════════════════════════════════════
+function drawAngio() {
+  const cv=document.getElementById('c-angio');
+  fitCanvas(cv);
+  const W=cv.width, H=cv.height;
+  const ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,W,H);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+
+  // ── FULL PANEL: LAT — cross-section reconstruction ──────────────────────
+  {
+    const W2=W, H2=H;
+    // Apply blur to smooth reconstruction
+    const blurred=boxBlur(dsaImg);
+    const img=ctx.createImageData(W2,H2);
+    const dat=img.data;
+    for (let py=0;py<H2;py++) for (let px=0;px<W2;px++) {
+      const px01=px/W2, py01=1-py/H2;  // py01: 0=palmar, 1=dorsal
+      const v=bsample(blurred,px01,py01);
+      const t=Math.min(1,v*2.4); // boost contrast
+      // DSA grayscale: alta absorción → píxel oscuro (vasos oscuros sobre fondo claro)
+      const gv=Math.round(245*(1-t)+8*t);
+      const idx=(py*W2+px)*4;
+      dat[idx]=gv;dat[idx+1]=gv;dat[idx+2]=gv;dat[idx+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+
+    // Anatomical overlays
+    const scale=Math.min(W2,H2)/17.5;
+    const cx=W2/2, cy=H2/2;
+    const mm=(x,y)=>[cx+x*scale,cy-y*scale];
+
+    // Finger boundary — dashed dark on light background
+    ctx.strokeStyle='rgba(60,60,80,0.50)';ctx.lineWidth=1;ctx.setLineDash([3,3]);
+    ctx.beginPath();ctx.ellipse(cx,cy,8.5*scale,8.3*scale,0,0,Math.PI*2);ctx.stroke();
+    // Bone boundary
+    ctx.strokeStyle='rgba(80,80,100,0.30)';
+    ctx.beginPath();ctx.arc(cx,cy,2.5*scale,0,Math.PI*2);ctx.stroke();
+    ctx.setLineDash([]);
+    // Artery circles — live expansion with heartbeat pulse
+    for (const sx of [-3.2,3.2]) {
+      const [ax,ay]=mm(sx,0);
+      // Pulsing glow (outer halo expands with artRadius)
+      const glowR=artRadius*scale*2.5+pulseA*scale*1.2;
+      const grd=ctx.createRadialGradient(ax,ay,artRadius*scale*0.6,ax,ay,glowR);
+      grd.addColorStop(0,`rgba(0,0,0,${0.25+pulseA*0.40})`);
+      grd.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.beginPath();ctx.arc(ax,ay,glowR,0,Math.PI*2);
+      ctx.fillStyle=grd;ctx.fill();
+      // Vessel wall ring — radius scales with artRadius
+      ctx.strokeStyle=`rgba(30,30,30,${0.55+pulseA*0.40})`;ctx.lineWidth=1.2;
+      ctx.beginPath();ctx.arc(ax,ay,artRadius*scale,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle='rgba(20,20,20,0.80)';ctx.font='7px Consolas';ctx.textAlign='center';
+      ctx.fillText(sx<0?'A.D.I.':'A.D.D.',ax,ay+2.6*scale);
+    }
+    // Mini pulse waveform strip at bottom of panel (live)
+    {
+      const stripH=24, stripY=H2-stripH-18, stripX=20, stripW=W2-40;
+      ctx.fillStyle='rgba(230,230,230,0.75)';ctx.fillRect(stripX,stripY,stripW,stripH);
+      ctx.strokeStyle='rgba(60,60,80,0.45)';ctx.lineWidth=0.5;
+      ctx.beginPath();ctx.rect(stripX,stripY,stripW,stripH);ctx.stroke();
+      // Draw h660 ring buffer in strip
+      ctx.beginPath();ctx.strokeStyle='rgba(20,20,20,0.85)';ctx.lineWidth=1;
+      let mn2=1e9,mx2=-1e9;
+      for(let i=0;i<HIST;i++){if(h660[i]<mn2)mn2=h660[i];if(h660[i]>mx2)mx2=h660[i];}
+      const rng2=mx2-mn2+1;
+      for(let i=0;i<HIST;i++){
+        const idx2=(hPtr+i)%HIST;
+        const sx2=stripX+i/HIST*stripW;
+        const sy2=stripY+stripH-(h660[idx2]-mn2)/rng2*stripH;
+        if(i===0)ctx.moveTo(sx2,sy2);else ctx.lineTo(sx2,sy2);
+      }
+      ctx.stroke();
+      ctx.fillStyle='rgba(20,20,20,0.75)';ctx.font='7px Consolas';ctx.textAlign='left';
+      ctx.fillText('PPG 660nm (live)',stripX+3,stripY-3);
+    }
+    // Vein reference
+    for (const sy of [-4.2,4.2]) {
+      const [vx,vy]=mm(0,sy);
+      ctx.strokeStyle='rgba(20,20,60,0.35)';ctx.lineWidth=0.6;
+      ctx.beginPath();ctx.arc(vx,vy,0.75*scale,0,Math.PI*2);ctx.stroke();
+    }
+    // Colorbar — grayscale (blanco→negro = bajo→alto Δμa)
+    const cbW=W2-20, cbH=4;
+    const cbY=H2-10;
+    for (let p=0;p<cbW;p++) {
+      const t=p/cbW;
+      const gv=Math.round(245*(1-t)+8*t);
+      ctx.fillStyle=`rgb(${gv},${gv},${gv})`;
+      ctx.fillRect(10+p,cbY,1,cbH);
+    }
+    ctx.fillStyle='rgba(40,40,40,0.7)';ctx.font='7px Consolas';ctx.textAlign='left';
+    ctx.fillText('0',10,cbY-1);ctx.textAlign='right';ctx.fillText('Δμ_a max',10+cbW,cbY-1);
+
+    // Panel label — dark text on light background
+    ctx.fillStyle='rgba(20,60,20,0.90)';ctx.font='bold 9px Consolas';ctx.textAlign='center';
+    ctx.fillText('CORTE LAT  (reconstrucción Tikhonov)',W2/2,11);
+    // Axes
+    ctx.fillStyle='rgba(40,50,70,0.70)';ctx.font='7px Consolas';ctx.textAlign='center';
+    ctx.fillText('lateral (mm)',W2/2,H2-14);
+    ctx.save();ctx.translate(8,H2/2);ctx.rotate(-Math.PI/2);
+    ctx.fillText('profundidad (mm)',0,0);ctx.restore();
+  }
+
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// RENDER: ELECTRONICS CHAIN
+// ═══════════════════════════════════════════════════════════════════════════════
+function drawChain() {
+  const cv=document.getElementById('c-chain');
+  const W=cv.parentElement.clientWidth-16;
+  if(cv.width!==W){cv.width=W;cv.height=68;}
+  const H=68;
+  const ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,W,H);ctx.fillStyle='#08081a';ctx.fillRect(0,0,W,H);
+
+  const boxes=[
+    ['LED','#ff5522'],['TEJIDO','#8b3030'],['PD','#4455aa'],
+    ['TIA','#336633'],['ADC','#885522'],['RECON','#446688']
+  ];
+  const N=boxes.length, gap=Math.floor((W-8)/N), bw=gap-6;
+  const maxADC=(1<<params.adcBits)-1;
+  const curADC=Math.round(h660[(hPtr+HIST-1)%HIST]);
+  const Vout=((curADC/maxADC)*3.3*1000).toFixed(0);
+  const Iph=(RLAMBDA[0]*params.ledPower*0.001*1000000).toFixed(2);
+  const vals=[
+    `${params.ledPower.toFixed(1)}mW`,
+    `Σμ_eff`,
+    `${Iph}μA`,
+    `${Vout}mV`,
+    `${curADC}`,
+    `Δμ_a`
+  ];
+  for (let i=0;i<N;i++) {
+    const x=4+i*gap;
+    ctx.fillStyle='#0f0f20';ctx.strokeStyle=boxes[i][1];ctx.lineWidth=1;
+    ctx.beginPath();ctx.roundRect(x,8,bw,26,2);ctx.fill();ctx.stroke();
+    ctx.fillStyle=boxes[i][1];ctx.font='7px Consolas';ctx.textAlign='center';
+    ctx.fillText(boxes[i][0],x+bw/2,21);
+    ctx.fillStyle='#778';ctx.font='6px Consolas';
+    ctx.fillText(vals[i],x+bw/2,33);
+    if(i<N-1) {
+      ctx.strokeStyle='#2a2a3a';ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(x+bw+1,21);ctx.lineTo(x+gap-1,21);ctx.stroke();
+      ctx.fillStyle='#2a2a3a';
+      ctx.beginPath();ctx.moveTo(x+gap-3,18);ctx.lineTo(x+gap-3,24);ctx.lineTo(x+gap+2,21);
+      ctx.closePath();ctx.fill();
+    }
+  }
+  ctx.fillStyle='#334';ctx.font='7px Consolas';ctx.textAlign='center';
+  ctx.fillText('LED → Tejido → Fotodiodo → TIA → ADC → Reconstrucción',W/2,56);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CONTROLS WIRING
+// ═══════════════════════════════════════════════════════════════════════════════
+document.getElementById('sl-hr').addEventListener('input',function(){
+  params.hr=+this.value;
+  document.getElementById('lhr').textContent=`${this.value} bpm`;
+  document.getElementById('m-hr').textContent=this.value;
+  calibPulse();
+});
+document.getElementById('sl-spo2').addEventListener('input',function(){
+  params.spo2=+this.value;
+  document.getElementById('lspo2').textContent=`${this.value}%`;
+  document.getElementById('m-spo2').textContent=this.value;
+});
+document.getElementById('sl-pi').addEventListener('input',function(){
+  params.pi=+this.value/1000;
+  const pct=(+this.value/10).toFixed(1);
+  document.getElementById('lpi').textContent=`${pct}%`;
+});
+document.getElementById('sl-ad').addEventListener('input',function(){
+  params.artDelta=+this.value/100;
+  document.getElementById('lad').textContent=`${(+this.value/100).toFixed(2)} mm`;
+});
+document.getElementById('sl-stiff').addEventListener('input',function(){
+  params.stiffness=+this.value/100;
+  document.getElementById('lstiff').textContent=(+this.value/100).toFixed(2);
+  calibPulse();
+});
+document.getElementById('sl-mel').addEventListener('input',function(){
+  params.melanin=+this.value/100;
+  document.getElementById('lmel').textContent=(+this.value/100).toFixed(2);
+  TPROPS[1].mua[0]=0.23*(1+params.melanin*8); // melanin boosts 660nm absorption
+});
+document.getElementById('sl-epid').addEventListener('input',function(){
+  params.epidThick=+this.value/100;
+  document.getElementById('lepid').textContent=`${(+this.value/100).toFixed(2)} mm`;
+  needsRebuild=true;
+});
+document.getElementById('sl-derm').addEventListener('input',function(){
+  params.dermThick=+this.value/100;
+  document.getElementById('lderm').textContent=`${(+this.value/100).toFixed(2)} mm`;
+  needsRebuild=true;
+});
+document.getElementById('sl-hyp').addEventListener('input',function(){
+  params.hypThick=+this.value/100;
+  document.getElementById('lhyp').textContent=`${(+this.value/100).toFixed(2)} mm`;
+  needsRebuild=true;
+});
+document.getElementById('sl-led').addEventListener('input',function(){
+  params.ledPower=+this.value/100;
+  document.getElementById('lled').textContent=`${(+this.value/100).toFixed(1)}×`;
+});
+document.getElementById('sl-tia').addEventListener('input',function(){
+  params.rTia=+this.value*1000;
+  document.getElementById('ltia').textContent=`${this.value} kΩ`;
+});
+document.getElementById('sl-adc').addEventListener('input',function(){
+  params.adcBits=+this.value;
+  document.getElementById('ladc').textContent=`${this.value} bit`;
+});
+document.getElementById('sl-snr').addEventListener('input',function(){
+  params.snr=+this.value;
+  document.getElementById('lsnr').textContent=`${this.value} dB`;
+});
+document.getElementById('btn-run').addEventListener('click',function(){
+  running=!running;
+  this.textContent=running?'⏸ Pausar':'▶ Reanudar';
+  this.classList.toggle('on',running);
+  if(running){lastTs=null;requestAnimationFrame(loop);}
+});
+document.getElementById('btn-fluence').addEventListener('click',function(){
+  params.showFluence=!params.showFluence;
+  this.classList.toggle('on',params.showFluence);
+  this.textContent=params.showFluence?'Fluencia':'Sin fluencia';
+});
+document.getElementById('btn-banana').addEventListener('click',function(){
+  params.showBanana=!params.showBanana;
+  this.classList.toggle('on',params.showBanana);
+  this.textContent=params.showBanana?'Sin Banana':'Banana';
+});
+document.getElementById('btn-dsa').addEventListener('click',function(){
+  params.useDsa=!params.useDsa;
+  this.classList.toggle('on',params.useDsa);
+  if(!params.useDsa) for(let n=0;n<NX*NY;n++) dsaImg[n]=0;
+  this.textContent=params.useDsa?'DSA':'Instantáneo';
+});
+document.getElementById('btn-view3d').addEventListener('click',function(){
+  view3d=view3d==='oblique'?'longitudinal':'oblique';
+  this.textContent=view3d==='oblique'?'↔ Long.':'↔ 3D';
+});
+// 3D interactive rotation — mouse drag
+{
+  const cv3=document.getElementById('c-3d');
+  const onStart=e=>{
+    drag3d=true;
+    cv3.style.cursor='grabbing';
+    const t=e.touches?e.touches[0]:e;
+    drag3dLast={x:t.clientX,y:t.clientY};
+    e.preventDefault();
+  };
+  const onMove=e=>{
+    if(!drag3d)return;
+    const t=e.touches?e.touches[0]:e;
+    const dx=t.clientX-drag3dLast.x, dy=t.clientY-drag3dLast.y;
+    rot3dY=Math.max(-Math.PI*0.48,Math.min(Math.PI*0.48,rot3dY+dx*0.012));
+    rot3dX=Math.max(-0.40,Math.min(0.40,rot3dX+dy*0.010));
+    drag3dLast={x:t.clientX,y:t.clientY};
+    e.preventDefault();
+  };
+  const onEnd=()=>{ drag3d=false; cv3.style.cursor='grab'; };
+  cv3.addEventListener('mousedown',onStart);
+  cv3.addEventListener('mousemove',onMove);
+  cv3.addEventListener('mouseup',onEnd);
+  cv3.addEventListener('mouseleave',onEnd);
+  cv3.addEventListener('touchstart',onStart,{passive:false});
+  cv3.addEventListener('touchmove',onMove,{passive:false});
+  cv3.addEventListener('touchend',onEnd);
+  cv3.style.cursor='grab';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// INITIALIZATION (async, shows progress bar)
+// ═══════════════════════════════════════════════════════════════════════════════
+async function setProgress(pct,msg){
+  document.getElementById('pbar').style.width=pct+'%';
+  document.getElementById('splash-msg').textContent=msg;
+  await new Promise(r=>setTimeout(r,18));
+}
+
+async function init() {
+  await setProgress(8,'Construyendo mapa anatómico de tejido...');
+  buildTissueMap(1.0);
+  await setProgress(22,'Calculando fluencia LED — 660nm (difusión óptica)...');
+  phiSrc=computeFluence(SRC_I,SRC_J,0);
+  await setProgress(45,'Calculando fluencia detectores (función de Green)...');
+  for(let k=0;k<4;k++) phiDets[k]=computeFluence(DET_I[k],DET_J,0);
+  await setProgress(68,'Construyendo matriz de sensibilidad (Born)...');
+  for(let k=0;k<4;k++){
+    const w=new Float32Array(NX*NY);
+    let sum=0;
+    for(let n=0;n<NX*NY;n++){w[n]=phiSrc[n]*phiDets[k][n];sum+=w[n];}
+    if(sum>0) for(let n=0;n<NX*NY;n++) w[n]/=sum;
+    sensW[k]=w;
+  }
+  const LAM=1e-5;
+  for(let n=0;n<NX*NY;n++){let s=LAM;for(let k=0;k<4;k++) s+=sensW[k][n]*sensW[k][n];sensNorm[n]=s;}
+  await setProgress(84,'Calibrando forma de onda PPG...');
+  calibPulse();
+  await setProgress(95,'Inicializando buffers...');
+  const maxADC=(1<<params.adcBits)-1;
+  for(let i=0;i<HIST;i++){h660[i]=maxADC*0.48;h940[i]=maxADC*0.43;}
+  await setProgress(100,'Listo.');
+  await new Promise(r=>setTimeout(r,200));
+  document.getElementById('splash').style.display='none';
+  requestAnimationFrame(loop);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MAIN ANIMATION LOOP
+// ═══════════════════════════════════════════════════════════════════════════════
+function loop(ts) {
+  if(!running) return;
+  if(!lastTs) lastTs=ts;
+  const dt=Math.min((ts-lastTs)/1000,0.05);
+  lastTs=ts;
+  simTime+=dt;
+
+  // Rebuild sensitivity if morphology changed
+  if(needsRebuild) {
+    buildTissueMap(artRadius);
+    phiSrc=computeFluence(SRC_I,SRC_J,0);
+    for(let k=0;k<4;k++) phiDets[k]=computeFluence(DET_I[k],DET_J,0);
+    for(let k=0;k<4;k++){
+      const w=new Float32Array(NX*NY);
+      let sum=0;
+      for(let n=0;n<NX*NY;n++){w[n]=phiSrc[n]*phiDets[k][n];sum+=w[n];}
+      if(sum>0) for(let n=0;n<NX*NY;n++) w[n]/=sum;
+      sensW[k]=w;
+    }
+    const LAM=1e-5;
+    for(let n=0;n<NX*NY;n++){let s=LAM;for(let k=0;k<4;k++) s+=sensW[k][n]*sensW[k][n];sensNorm[n]=s;}
+    needsRebuild=false;
+  }
+
+  physicsStep(simTime);
+  drawCross();
+  draw3D();
+  drawPPG();
+  drawAngio();
+  drawChain();
+
+  // FPS counter
+  frameCount++;
+  if(ts-fpsTime>600){
+    const fps=Math.round(frameCount/((ts-fpsTime)/1000));
+    document.getElementById('fps').textContent=`● ${fps} fps`;
+    frameCount=0; fpsTime=ts;
+  }
+  requestAnimationFrame(loop);
+}
+
+init();
+</script>
+</body>
+</html>
