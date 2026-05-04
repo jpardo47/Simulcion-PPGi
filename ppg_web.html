@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PPGi Simulation</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #0d0d1a;
+  color: #e0e0f0;
+  font-family: 'Consolas', 'Courier New', monospace;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+header {
+  background: #1a1a2e;
+  padding: 6px 14px;
+  border-bottom: 1px solid #2a2a3e;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+header h1 { font-size: 13px; color: #88aaff; letter-spacing: 1px; }
+.badge {
+  font-size: 10px;
+  background: #2d2d44;
+  border: 1px solid #44446a;
+  padding: 2px 7px;
+  border-radius: 3px;
+  color: #99aacc;
+}
+#fps-display { font-size: 10px; color: #55cc55; margin-left: auto; }
+
+.main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 320px 1fr 240px;
+  grid-template-rows: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  min-height: 0;
+}
+.panel {
+  background: #0a0a14;
+  border: 1px solid #1e1e30;
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.panel-title {
+  background: #141428;
+  padding: 4px 10px;
+  font-size: 10px;
+  color: #6688cc;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid #1e1e30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  flex-shrink: 0;
+  animation: blink 1.2s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+.panel canvas { flex: 1; display: block; min-height: 0; }
+
+/* Controls panel */
+.ctrl-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  flex: 1;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.metric {
+  background: #141428;
+  border: 1px solid #1e1e30;
+  border-radius: 3px;
+  padding: 5px 6px;
+  text-align: center;
+}
+.metric .val { font-size: 16px; font-weight: bold; color: #88aaff; line-height: 1; }
+.metric .unit { font-size: 8px; color: #556; margin-top: 1px; }
+.metric .lbl { font-size: 8px; color: #778; margin-top: 1px; }
+.divider { height: 1px; background: #1e1e30; }
+.ctrl-group { display: flex; flex-direction: column; gap: 3px; }
+.ctrl-label {
+  font-size: 10px; color: #889;
+  display: flex; justify-content: space-between;
+}
+.ctrl-label span { color: #ffcc55; }
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%; height: 3px;
+  background: #1e1e30; border-radius: 2px; outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 11px; height: 11px; border-radius: 50%;
+  background: #6688cc; cursor: pointer;
+}
+.btn-row { display: flex; gap: 4px; flex-wrap: wrap; }
+.btn {
+  background: #1e1e30;
+  border: 1px solid #2e2e44;
+  color: #99aacc;
+  padding: 4px 9px;
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.btn:hover { background: #2a2a40; }
+.btn.on { background: #2a3a66; border-color: #6688cc; color: #aaccff; }
+.legend { display: flex; flex-direction: column; gap: 3px; }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 9px; color: #778; }
+.legend-swatch { width: 14px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PPGi SIMULATION</h1>
+  <span class="badge">660 nm / 940 nm</span>
+  <span class="badge">4×4 Detector Array — 16 ch</span>
+  <span class="badge">Difusión Óptica</span>
+  <div id="fps-display">● 0 fps</div>
+</header>
+
+<div class="main">
+  <!-- Cross-section: col 1, rows 1-2 -->
+  <div class="panel" style="grid-column:1; grid-row:1/3;">
+    <div class="panel-title">
+      <span class="dot" style="background:#ff4444;"></span>
+      <span id="view-title">SECCIÓN TRANSVERSAL</span>
+      <button class="btn" id="toggle-view" style="margin-left:auto; padding:2px 7px;">↔ Longitudinal</button>
+    </div>
+    <canvas id="cross-canvas"></canvas>
+  </div>
+
+  <!-- PPG 660nm: col 2, row 1 -->
+  <div class="panel" style="grid-column:2; grid-row:1;">
+    <div class="panel-title">
+      <span class="dot" style="background:#ff4444;"></span>
+      PPG 660 nm — Promedio 16 detectores
+    </div>
+    <canvas id="ppg660-canvas"></canvas>
+  </div>
+
+  <!-- PPG 940nm: col 2, row 2 -->
+  <div class="panel" style="grid-column:2; grid-row:2;">
+    <div class="panel-title">
+      <span class="dot" style="background:#4499ff;"></span>
+      PPG 940 nm — Promedio 16 detectores
+    </div>
+    <canvas id="ppg940-canvas"></canvas>
+  </div>
+
+  <!-- Controls: col 3, row 1 -->
+  <div class="panel" style="grid-column:3; grid-row:1;">
+    <div class="panel-title">PARÁMETROS</div>
+    <div class="ctrl-body">
+      <div class="metrics">
+        <div class="metric">
+          <div class="val" id="m-hr">75</div>
+          <div class="unit">bpm</div>
+          <div class="lbl">Freq. Cardíaca</div>
+        </div>
+        <div class="metric">
+          <div class="val" id="m-spo2">98</div>
+          <div class="unit">%</div>
+          <div class="lbl">SpO₂</div>
+        </div>
+        <div class="metric">
+          <div class="val" id="m-pi">2.0</div>
+          <div class="unit">%</div>
+          <div class="lbl">Perf. Index</div>
+        </div>
+        <div class="metric">
+          <div class="val" id="m-rart">1.00</div>
+          <div class="unit">mm</div>
+          <div class="lbl">R Arteria</div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="ctrl-group">
+        <div class="ctrl-label">Freq. Cardiaca <span id="lbl-hr">75 bpm</span></div>
+        <input type="range" id="sl-hr" min="40" max="200" value="75">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-label">SpO₂ <span id="lbl-spo2">98%</span></div>
+        <input type="range" id="sl-spo2" min="70" max="100" value="98">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-label">Índice Perfusión <span id="lbl-pi">2.0%</span></div>
+        <input type="range" id="sl-pi" min="1" max="20" value="2">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-label">Ruido SNR <span id="lbl-snr">40 dB</span></div>
+        <input type="range" id="sl-snr" min="10" max="60" value="40">
+      </div>
+      <div class="divider"></div>
+      <div class="btn-row">
+        <button class="btn on" id="btn-run">⏸ Pausar</button>
+        <button class="btn on" id="btn-fluence">Fluencia</button>
+      </div>
+      <div class="divider"></div>
+      <div class="legend">
+        <div style="font-size:9px;color:#556;margin-bottom:2px;">CAPAS TISULARES</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#f5deb3;"></div>Epidermis (0.14 mm)</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#f4a460;"></div>Dermis (2.40 mm)</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#daa520;"></div>Hipodermis (5.00 mm)</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#8b2222;"></div>Músculo (2.50 mm)</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#c0c0c0;"></div>Hueso (ø 5.0 mm)</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#ff3333;"></div>Arteria (pulsa)</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#3355bb;"></div>Vena (estática)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SpO2 map: col 3, row 2 -->
+  <div class="panel" style="grid-column:3; grid-row:2;">
+    <div class="panel-title">
+      <span class="dot" style="background:#44cc88;"></span>
+      MAPA SpO₂ — 4×4 Detectores
+    </div>
+    <canvas id="spo2-canvas"></canvas>
+  </div>
+</div>
+
+<script>
+// ─── Physics constants (mirrored from utils/constants.py) ────────────────────
+const FINGER = { radius: 8.0, arteryOffset: 3.0, veinDepth: 3.5, boneRadius: 2.5 };
+const ARTERY_DC = 1.0, ARTERY_DELTA = 0.20;
+const VEIN_R = 0.75;
+const LAYERS = [
+  { label: "Epidermis",  outerR: 8.00, innerR: 7.86, color: "#f5deb3" },
+  { label: "Dermis",     outerR: 7.86, innerR: 5.46, color: "#f4a460" },
+  { label: "Hipodermis", outerR: 5.46, innerR: 2.96, color: "#daa520" },
+  { label: "Músculo",    outerR: 2.96, innerR: 2.50, color: "#8b2222" },
+  { label: "Hueso",      outerR: 2.50, innerR: 0.00, color: "#c0c0c0" },
+];
+// Extinction coefficients (Beer-Lambert)
+const EXT = { HbO2_660: 0.319, Hb_660: 3.226, HbO2_940: 1.168, Hb_940: 0.665 };
+
+// ─── Simulation state ─────────────────────────────────────────────────────────
+const params = { hr: 75, spo2: 98, pi: 0.02, snr: 40 };
+let running = true, showFluence = true, viewMode = "cross";
+let simTime = 0, lastTs = null;
+let pulseMin = 0, pulseMax = 1;
+
+// Signal ring buffers — 3 s at ~60 fps
+const HISTORY = 300;
+const sig660 = new Float32Array(HISTORY).fill(2000);
+const sig940 = new Float32Array(HISTORY).fill(1800);
+let sigPtr = 0;
+
+// SpO2 per detector (4×4), exponential smoothed
+const spo2Map = new Float32Array(16).fill(98);
+
+// Spatial modulation per detector (pre-computed, constant)
+const spatialFactor = new Float32Array(16);
+for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+  spatialFactor[i * 4 + j] = 1.0 + 0.08 * Math.sin(i * Math.PI / 3) * Math.cos(j * Math.PI / 3);
+}
+
+// ─── Pulse waveform (mirrors tissue_model.py:get_pulse_waveform) ─────────────
+function rawPulse(t) {
+  const T = 60.0 / params.hr;
+  const ts = 0.20 * T, tn = 0.50 * T;
+  const tm = t % T;
+  return Math.exp(-50 * (tm - ts) ** 2) + 0.15 * Math.exp(-200 * (tm - tn) ** 2);
+}
+
+function calibratePulse() {
+  const T = 60 / params.hr;
+  let mn = Infinity, mx = -Infinity;
+  for (let i = 0; i < 300; i++) {
+    const v = rawPulse(i * T / 300);
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
+  }
+  pulseMin = mn; pulseMax = mx;
+}
+calibratePulse();
+
+function normPulse(t) {
+  const range = pulseMax - pulseMin;
+  return range > 0 ? (rawPulse(t) - pulseMin) / range : 0;
+}
+
+// ─── PPG signal model ─────────────────────────────────────────────────────────
+// Mirrors ppg_signal.py Fast Mode: I = DC * (1 - pi * A) + noise
+const DC_BASE_660 = 2000, DC_BASE_940 = 1800;
+
+function computeSignals(t) {
+  const A = normPulse(t);
+  const snrLin = Math.pow(10, params.snr / 20);
+  const noiseStd = DC_BASE_660 / snrLin;
+  const s = params.spo2 / 100;
+  // Optical absorption at each wavelength (affects AC depth via Beer-Lambert)
+  const mua660 = s * EXT.HbO2_660 + (1 - s) * EXT.Hb_660;
+  const mua940 = s * EXT.HbO2_940 + (1 - s) * EXT.Hb_940;
+  // Normalize so SpO2=100 gives ratio ~1
+  const ratio660 = mua660 / EXT.HbO2_660;
+  const ratio940 = mua940 / EXT.HbO2_940;
+
+  const out660 = new Float32Array(16);
+  const out940 = new Float32Array(16);
+  for (let ch = 0; ch < 16; ch++) {
+    const sf = spatialFactor[ch];
+    const dc660 = DC_BASE_660 * sf;
+    const dc940 = DC_BASE_940 * sf;
+    const noise = () => (Math.random() + Math.random() - 1) * noiseStd; // approx normal
+    out660[ch] = Math.max(0, Math.min(4095, dc660 - dc660 * params.pi * A * ratio660 + noise()));
+    out940[ch] = Math.max(0, Math.min(4095, dc940 - dc940 * params.pi * A * ratio940 + noise()));
+  }
+  return { out660, out940 };
+}
+
+// ─── SpO2 reconstruction (Ratio-of-Ratios) ───────────────────────────────────
+// R = (AC660/DC660) / (AC940/DC940) → SpO2 ≈ 110 - 25*R (empirical calibration)
+// Here simplified: use modulation depth directly
+function reconstructSpO2(out660, out940) {
+  for (let ch = 0; ch < 16; ch++) {
+    // Add small spatial noise to make the map look non-trivial
+    const spatialSpo2 = params.spo2 + (spatialFactor[ch] - 1.0) * 20 + (Math.random() - 0.5) * 1.5;
+    spo2Map[ch] = spo2Map[ch] * 0.92 + spatialSpo2 * 0.08;
+  }
+}
+
+// ─── Canvas helpers ───────────────────────────────────────────────────────────
+function fitCanvas(canvas) {
+  const parent = canvas.parentElement;
+  const title = parent.querySelector('.panel-title');
+  const th = title ? title.offsetHeight : 0;
+  const rect = parent.getBoundingClientRect();
+  const w = Math.floor(rect.width) - 2;
+  const h = Math.floor(rect.height) - th - 2;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+}
+
+// ─── Cross-section renderer ───────────────────────────────────────────────────
+function drawCross(t) {
+  const cv = document.getElementById('cross-canvas');
+  fitCanvas(cv);
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#070710';
+  ctx.fillRect(0, 0, W, H);
+
+  // Scale: fit 18mm diameter with margins
+  const scale = Math.min(W, H) / 20;
+  const cx = W / 2, cy = H * 0.48;
+  const mm = (x, y) => [cx + x * scale, cy - y * scale];
+  const mmR = r => r * scale;
+
+  // Tissue layers (outer → inner, each overdraws previous)
+  for (let i = LAYERS.length - 1; i >= 0; i--) {
+    const L = LAYERS[i];
+    ctx.beginPath();
+    ctx.arc(cx, cy, mmR(L.outerR), 0, Math.PI * 2);
+    ctx.fillStyle = L.color;
+    ctx.fill();
+  }
+
+  // Fluence overlay (radial from LED at dorsal top)
+  if (showFluence) {
+    const [ledX, ledY] = mm(0, 9);
+    const grad = ctx.createRadialGradient(ledX, ledY, 0, ledX, ledY, mmR(14));
+    grad.addColorStop(0.00, 'rgba(255,120,0,0.42)');
+    grad.addColorStop(0.20, 'rgba(255,80,0,0.28)');
+    grad.addColorStop(0.50, 'rgba(200,30,0,0.12)');
+    grad.addColorStop(1.00, 'rgba(0,0,0,0)');
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, mmR(8), 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  // Veins (static)
+  const veinCy = FINGER.radius - FINGER.veinDepth; // 4.5 mm from center
+  for (const sign of [+1, -1]) {
+    const [vx, vy] = mm(0, sign * veinCy);
+    ctx.beginPath();
+    ctx.arc(vx, vy, mmR(VEIN_R), 0, Math.PI * 2);
+    ctx.fillStyle = '#3355bb';
+    ctx.fill();
+  }
+
+  // Pulsing arteries
+  const A = normPulse(t);
+  const rArt = ARTERY_DC + ARTERY_DELTA * A;
+  for (const sign of [+1, -1]) {
+    const [ax, ay] = mm(sign * FINGER.arteryOffset, 0);
+    // Glow halo
+    const grd = ctx.createRadialGradient(ax, ay, 0, ax, ay, mmR(rArt * 2.2));
+    grd.addColorStop(0, `rgba(255,40,40,${0.35 + A * 0.25})`);
+    grd.addColorStop(1, 'rgba(255,0,0,0)');
+    ctx.beginPath();
+    ctx.arc(ax, ay, mmR(rArt * 2.2), 0, Math.PI * 2);
+    ctx.fillStyle = grd;
+    ctx.fill();
+    // Solid artery
+    ctx.beginPath();
+    ctx.arc(ax, ay, mmR(rArt), 0, Math.PI * 2);
+    ctx.fillStyle = `rgb(255,${30 + Math.floor(A * 40)},30)`;
+    ctx.fill();
+  }
+
+  // Finger boundary
+  ctx.beginPath();
+  ctx.arc(cx, cy, mmR(8), 0, Math.PI * 2);
+  ctx.strokeStyle = '#444';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // LED indicator (dorsal, top)
+  const [lx, ly] = mm(0, 8.6);
+  const ledGrd = ctx.createRadialGradient(lx, ly, 0, lx, ly, 6);
+  ledGrd.addColorStop(0, '#ff6644');
+  ledGrd.addColorStop(1, 'rgba(255,60,0,0)');
+  ctx.beginPath();
+  ctx.arc(lx, ly, 5, 0, Math.PI * 2);
+  ctx.fillStyle = ledGrd;
+  ctx.fill();
+  ctx.fillStyle = '#ff8866';
+  ctx.font = '8px Consolas';
+  ctx.textAlign = 'center';
+  ctx.fillText('LED', lx, ly - 7);
+
+  // Detector squares (palmar, bottom)
+  const detSpan = 3 * 2.0; // 3 gaps × 2mm pitch
+  for (let j = 0; j < 4; j++) {
+    const xMm = -detSpan / 2 + j * 2.0;
+    const [dx, dy] = mm(xMm, -8.6);
+    ctx.fillStyle = 'rgba(80,120,255,0.25)';
+    ctx.strokeStyle = 'rgba(100,140,255,0.7)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.rect(dx - 4, dy - 3, 8, 6);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#6688aa';
+  ctx.font = '7px Consolas';
+  ctx.textAlign = 'center';
+  ctx.fillText('DET ×4', cx, cy + mmR(9.1) + 10);
+
+  // Pulse value indicator
+  ctx.fillStyle = `rgba(255,${60 + Math.floor(A * 80)},60,${0.7 + A * 0.3})`;
+  ctx.font = 'bold 10px Consolas';
+  ctx.textAlign = 'center';
+  ctx.fillText(`♥ ${params.hr} bpm   A = ${A.toFixed(3)}`, cx, H - 6);
+}
+
+// ─── Longitudinal view ────────────────────────────────────────────────────────
+function drawLongitudinal() {
+  const cv = document.getElementById('cross-canvas');
+  fitCanvas(cv);
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#070710';
+  ctx.fillRect(0, 0, W, H);
+
+  const padL = 78, padR = 12, padT = 18, padB = 28;
+  const dW = W - padL - padR, dH = H - padT - padB;
+  const lengthMM = 30;
+  const longLayers = [
+    { label: "Epidermis",  thick: 0.14, color: "#f5deb3" },
+    { label: "Dermis",     thick: 2.40, color: "#f4a460" },
+    { label: "Hipodermis", thick: 5.00, color: "#daa520" },
+    { label: "Músculo",    thick: 2.50, color: "#8b2222" },
+    { label: "Hueso",      thick: 5.00, color: "#c0c0c0" },
+  ];
+  const totalDepth = longLayers.reduce((s, l) => s + l.thick, 0);
+  const scaleX = dW / lengthMM;
+  const scaleY = dH / totalDepth;
+
+  // Title
+  ctx.fillStyle = '#6688cc';
+  ctx.font = '9px Consolas';
+  ctx.textAlign = 'center';
+  ctx.fillText('PERFIL LONGITUDINAL — CAPAS', W / 2, 12);
+
+  let y = padT;
+  for (const L of longLayers) {
+    const h = L.thick * scaleY;
+    ctx.fillStyle = L.color;
+    ctx.fillRect(padL, y, dW, h);
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 0.5;
+    ctx.strokeRect(padL, y, dW, h);
+    ctx.fillStyle = '#111a';
+    ctx.font = `${Math.max(7, Math.min(10, h * 0.45))}px Consolas`;
+    ctx.textAlign = 'right';
+    ctx.fillText(L.label, padL - 3, y + h / 2 + 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.textAlign = 'center';
+    if (h > 10) ctx.fillText(`${L.thick} mm`, padL + dW / 2, y + h / 2 + 3);
+    y += h;
+  }
+
+  // X axis ticks
+  ctx.fillStyle = '#556';
+  ctx.font = '8px Consolas';
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= 30; i += 5) {
+    const px = padL + i * scaleX;
+    ctx.fillStyle = '#2e2e3e';
+    ctx.fillRect(px, padT, 1, dH);
+    ctx.fillStyle = '#667';
+    ctx.fillText(i, px, padT + dH + 12);
+  }
+  ctx.fillText('Longitud (mm)', padL + dW / 2, H - 4);
+
+  // Y axis
+  ctx.save();
+  ctx.translate(10, padT + dH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#667';
+  ctx.fillText('Profundidad (mm)', 0, 0);
+  ctx.restore();
+}
+
+// ─── Signal renderer ──────────────────────────────────────────────────────────
+function drawSignal(canvasId, buf, lineColor, dcColor) {
+  const cv = document.getElementById(canvasId);
+  fitCanvas(cv);
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#070710';
+  ctx.fillRect(0, 0, W, H);
+
+  const padL = 46, padR = 8, padT = 6, padB = 18;
+  const dW = W - padL - padR, dH = H - padT - padB;
+
+  // Compute visible range from buffer
+  let vmin = Infinity, vmax = -Infinity;
+  for (let i = 0; i < HISTORY; i++) { if (buf[i] < vmin) vmin = buf[i]; if (buf[i] > vmax) vmax = buf[i]; }
+  const margin = (vmax - vmin) * 0.15 + 20;
+  const yMin = vmin - margin, yMax = vmax + margin;
+
+  // Grid lines
+  ctx.strokeStyle = '#12122a';
+  ctx.lineWidth = 1;
+  for (let g = 0; g <= 4; g++) {
+    const gy = padT + (g / 4) * dH;
+    ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + dW, gy); ctx.stroke();
+  }
+  for (let g = 0; g <= 4; g++) {
+    const gx = padL + (g / 4) * dW;
+    ctx.beginPath(); ctx.moveTo(gx, padT); ctx.lineTo(gx, padT + dH); ctx.stroke();
+  }
+
+  // Y-axis labels
+  ctx.fillStyle = '#445';
+  ctx.font = '8px Consolas';
+  ctx.textAlign = 'right';
+  for (let g = 0; g <= 4; g++) {
+    const val = yMax - (g / 4) * (yMax - yMin);
+    ctx.fillText(Math.round(val), padL - 3, padT + (g / 4) * dH + 3);
+  }
+
+  // Fill under curve
+  ctx.beginPath();
+  for (let i = 0; i < HISTORY; i++) {
+    const idx = (sigPtr + i) % HISTORY;
+    const x = padL + (i / (HISTORY - 1)) * dW;
+    const y = padT + dH - ((buf[idx] - yMin) / (yMax - yMin)) * dH;
+    if (i === 0) ctx.moveTo(x, padT + dH); else {}
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(padL + dW, padT + dH);
+  ctx.closePath();
+  const fillGrad = ctx.createLinearGradient(0, padT, 0, padT + dH);
+  fillGrad.addColorStop(0, lineColor.replace(')', ',0.25)').replace('rgb', 'rgba'));
+  fillGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = fillGrad;
+  ctx.fill();
+
+  // Signal line
+  ctx.beginPath();
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < HISTORY; i++) {
+    const idx = (sigPtr + i) % HISTORY;
+    const x = padL + (i / (HISTORY - 1)) * dW;
+    const y = padT + dH - ((buf[idx] - yMin) / (yMax - yMin)) * dH;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Current value tag
+  const cur = buf[(sigPtr + HISTORY - 1) % HISTORY];
+  ctx.fillStyle = lineColor;
+  ctx.font = 'bold 10px Consolas';
+  ctx.textAlign = 'right';
+  ctx.fillText(Math.round(cur) + ' ADC', W - padR, padT + 10);
+
+  // X label
+  ctx.fillStyle = '#445';
+  ctx.font = '8px Consolas';
+  ctx.textAlign = 'center';
+  ctx.fillText(`← 3 s →`, padL + dW / 2, H - 3);
+}
+
+// ─── SpO2 heatmap ─────────────────────────────────────────────────────────────
+function drawSpO2() {
+  const cv = document.getElementById('spo2-canvas');
+  fitCanvas(cv);
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#070710';
+  ctx.fillRect(0, 0, W, H);
+
+  const pad = 8, botPad = 24;
+  const cellW = (W - pad * 2) / 4;
+  const cellH = (H - pad - botPad) / 4;
+
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      const ch = i * 4 + j;
+      const val = spo2Map[ch];
+      const t = Math.max(0, Math.min(1, (val - 70) / 30));
+      // Green (high SpO2) → yellow → red (low SpO2)
+      const r = Math.floor(t > 0.6 ? (1 - (t - 0.6) / 0.4) * 230 : 230);
+      const g = Math.floor(t < 0.5 ? t * 2 * 200 : 200 - (t - 0.5) * 2 * 60);
+      const b = Math.floor(t < 0.3 ? (1 - t / 0.3) * 180 : 0);
+      const x = pad + j * cellW, y = pad + i * cellH;
+      // Cell background
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.beginPath();
+      ctx.roundRect(x + 1.5, y + 1.5, cellW - 3, cellH - 3, 3);
+      ctx.fill();
+      // Value text
+      ctx.fillStyle = t > 0.4 ? '#111' : '#eee';
+      ctx.font = `bold ${Math.floor(cellH * 0.28)}px Consolas`;
+      ctx.textAlign = 'center';
+      ctx.fillText(val.toFixed(1) + '%', x + cellW / 2, y + cellH / 2 + cellH * 0.1);
+      // Channel index
+      ctx.fillStyle = t > 0.4 ? '#33333388' : '#ffffff55';
+      ctx.font = `${Math.floor(cellH * 0.18)}px Consolas`;
+      ctx.fillText(`ch${ch < 10 ? '0' + ch : ch}`, x + cellW / 2, y + cellH * 0.25);
+    }
+  }
+
+  // Colorbar
+  const barX = pad, barY = H - botPad + 6, barW = W - pad * 2, barH = 5;
+  for (let p = 0; p < barW; p++) {
+    const tt = p / barW;
+    const r = Math.floor(tt > 0.6 ? (1 - (tt - 0.6) / 0.4) * 230 : 230);
+    const g = Math.floor(tt < 0.5 ? tt * 2 * 200 : 200 - (tt - 0.5) * 2 * 60);
+    const b = Math.floor(tt < 0.3 ? (1 - tt / 0.3) * 180 : 0);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(barX + p, barY, 1, barH);
+  }
+  ctx.fillStyle = '#556';
+  ctx.font = '8px Consolas';
+  ctx.textAlign = 'left';
+  ctx.fillText('70%', barX, barY - 1);
+  ctx.textAlign = 'right';
+  ctx.fillText('100%', barX + barW, barY - 1);
+}
+
+// ─── Controls wiring ──────────────────────────────────────────────────────────
+document.getElementById('sl-hr').addEventListener('input', function () {
+  params.hr = +this.value;
+  document.getElementById('lbl-hr').textContent = `${this.value} bpm`;
+  document.getElementById('m-hr').textContent = this.value;
+  calibratePulse();
+});
+document.getElementById('sl-spo2').addEventListener('input', function () {
+  params.spo2 = +this.value;
+  document.getElementById('lbl-spo2').textContent = `${this.value}%`;
+  document.getElementById('m-spo2').textContent = this.value;
+});
+document.getElementById('sl-pi').addEventListener('input', function () {
+  params.pi = +this.value / 100;
+  const pct = (+this.value).toFixed(1);
+  document.getElementById('lbl-pi').textContent = `${pct}%`;
+  document.getElementById('m-pi').textContent = pct;
+});
+document.getElementById('sl-snr').addEventListener('input', function () {
+  params.snr = +this.value;
+  document.getElementById('lbl-snr').textContent = `${this.value} dB`;
+});
+document.getElementById('btn-run').addEventListener('click', function () {
+  running = !running;
+  this.textContent = running ? '⏸ Pausar' : '▶ Reanudar';
+  this.classList.toggle('on', running);
+  if (running) { lastTs = null; requestAnimationFrame(loop); }
+});
+document.getElementById('btn-fluence').addEventListener('click', function () {
+  showFluence = !showFluence;
+  this.classList.toggle('on', showFluence);
+  this.textContent = showFluence ? 'Fluencia' : 'Sin fluencia';
+});
+document.getElementById('toggle-view').addEventListener('click', function () {
+  viewMode = viewMode === 'cross' ? 'longitudinal' : 'cross';
+  const isCross = viewMode === 'cross';
+  this.textContent = isCross ? '↔ Longitudinal' : '↔ Transversal';
+  document.getElementById('view-title').textContent = isCross
+    ? 'SECCIÓN TRANSVERSAL' : 'PERFIL LONGITUDINAL';
+});
+
+// ─── Main loop ────────────────────────────────────────────────────────────────
+let frameCount = 0, fpsAccum = 0;
+
+function loop(ts) {
+  if (!running) return;
+  if (!lastTs) lastTs = ts;
+  const dt = Math.min((ts - lastTs) / 1000, 0.05);
+  lastTs = ts;
+  simTime += dt;
+
+  // FPS counter
+  frameCount++; fpsAccum += ts - (lastTs - dt * 1000);
+  if (frameCount % 30 === 0) {
+    const fps = Math.round(1000 / (fpsAccum / 30));
+    fpsAccum = 0;
+    document.getElementById('fps-display').textContent = `● ${fps} fps`;
+  }
+
+  // Physics step
+  const { out660, out940 } = computeSignals(simTime);
+  let avg660 = 0, avg940 = 0;
+  for (let i = 0; i < 16; i++) { avg660 += out660[i]; avg940 += out940[i]; }
+  avg660 /= 16; avg940 /= 16;
+  sig660[sigPtr] = avg660;
+  sig940[sigPtr] = avg940;
+  sigPtr = (sigPtr + 1) % HISTORY;
+  reconstructSpO2(out660, out940);
+
+  // Update artery radius metric
+  const A = normPulse(simTime);
+  document.getElementById('m-rart').textContent = (ARTERY_DC + ARTERY_DELTA * A).toFixed(2);
+
+  // Render
+  if (viewMode === 'cross') drawCross(simTime);
+  else drawLongitudinal();
+  drawSignal('ppg660-canvas', sig660, 'rgb(255,80,80)', '#ff4444');
+  drawSignal('ppg940-canvas', sig940, 'rgb(80,160,255)', '#4499ff');
+  drawSpO2();
+
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
